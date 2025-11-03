@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { CalendarIcon, ImageOff, MapPin } from "lucide-react";
+import { CalendarIcon, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -20,7 +20,6 @@ const eventFormSchema = z.object({
   name: z.string().min(3, { message: "Le nom de l'événement doit comporter au moins 3 caractères." }),
   date: z.date(),
   time: z.string().optional(),
-  location: z.string().optional(),
   description: z.string().optional(),
   rules: z.string().optional(),
   imageUrl: z.string().url({ message: "Veuillez entrer une URL valide." }).optional().or(z.literal('')),
@@ -39,7 +38,6 @@ export function EventForm({ eventData, onSuccess }: EventFormProps) {
       name: eventData?.name || "",
       date: eventData?.date ? new Date(eventData.date) : new Date(),
       time: eventData?.time || "",
-      location: eventData?.location || "",
       description: eventData?.description || "",
       rules: eventData?.rules || "",
       imageUrl: eventData?.imageUrl || "",
@@ -59,12 +57,14 @@ export function EventForm({ eventData, onSuccess }: EventFormProps) {
     };
     try {
       if (eventData) {
+        // Update existing event
         await api(`/api/events/${eventData.id}`, {
           method: "PUT",
           body: JSON.stringify(payload),
         });
         toast.success("Événement mis à jour avec succès !");
       } else {
+        // Create new event
         await api("/api/events", {
           method: "POST",
           body: JSON.stringify(payload),
@@ -91,22 +91,6 @@ export function EventForm({ eventData, onSuccess }: EventFormProps) {
                   <FormLabel>Nom de l'événement</FormLabel>
                   <FormControl>
                     <Input placeholder="ex: Hackathon Cloudflare 2024" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="location"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4" />
-                    Lieu (Optionnel)
-                  </FormLabel>
-                  <FormControl>
-                    <Input placeholder="ex: Siège Social, Salle A" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

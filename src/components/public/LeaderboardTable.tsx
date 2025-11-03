@@ -63,9 +63,9 @@ export function LeaderboardTable<T extends RankedItem>({ items, title }: Leaderb
                     "hover:bg-muted/50",
                     index < items.length - 1 && "border-b",
                     index < 3 && 'font-bold text-lg',
-                    index === 0 && 'bg-podium-gold/15 hover:bg-podium-gold/25 shadow-[inset_0_0_20px_rgba(255,215,0,0.1)]',
-                    index === 1 && 'bg-podium-silver/15 hover:bg-podium-silver/25',
-                    index === 2 && 'bg-podium-bronze/15 hover:bg-podium-bronze/25',
+                    index === 0 && 'bg-podium-gold/10 hover:bg-podium-gold/20',
+                    index === 1 && 'bg-podium-silver/10 hover:bg-podium-silver/20',
+                    index === 2 && 'bg-podium-bronze/10 hover:bg-podium-bronze/20',
                   )}
                 >
                   <TableCell>
@@ -83,7 +83,7 @@ export function LeaderboardTable<T extends RankedItem>({ items, title }: Leaderb
                       ) : (
                         <span>{item.name}</span>
                       )}
-                      {item.level && <Badge variant="secondary" className="bg-background/50">Niv. {item.level}</Badge>}
+                      {item.level && <Badge variant="secondary">Niv. {item.level}</Badge>}
                     </div>
                   </TableCell>
                   <TableCell className="text-right">{item.totalScore ?? 0}</TableCell>

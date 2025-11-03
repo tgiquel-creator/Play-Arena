@@ -5,8 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { MoreHorizontal, Trash2, Crown, ClipboardEdit, Clock } from 'lucide-react';
+import { MoreHorizontal, Trash2, Crown, ClipboardEdit } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { MatchScoreDialog } from '@/components/admin/MatchScoreDialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -27,7 +26,6 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
   const [participant2, setParticipant2] = useState<string>('');
   const [team1, setTeam1] = useState<string>('');
   const [team2, setTeam2] = useState<string>('');
-  const [matchTime, setMatchTime] = useState<string>('12:00');
   const [isCreating, setIsCreating] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [isScoreDialogOpen, setIsScoreDialogOpen] = useState(false);
@@ -42,14 +40,14 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
         setIsCreating(false);
         return;
       }
-      payload = { matchType, participant1Id: participant1, participant2Id: participant2, time: matchTime };
+      payload = { matchType, participant1Id: participant1, participant2Id: participant2 };
     } else {
       if (!team1 || !team2 || team1 === team2) {
         toast.error("Veuillez sélectionner deux équipes différentes.");
         setIsCreating(false);
         return;
       }
-      payload = { matchType, team1Id: team1, team2Id: team2, time: matchTime };
+      payload = { matchType, team1Id: team1, team2Id: team2 };
     }
     try {
       await api(`/api/events/${eventId}/matches`, {
@@ -80,23 +78,7 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
       toast.error("Échec de l'enregistrement du gagnant.");
     }
   };
-  const handleUpdateMatchTime = async (match: Match) => {
-    if (!match.id) return;
-    const newTime = prompt("Entrez la nouvelle heure (HH:mm) :", match.time);
-    if (!newTime || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(newTime)) return;
-    try {
-      await api(`/api/events/${eventId}/matches/${match.id}`, { 
-        method: 'PUT', 
-        body: JSON.stringify({ time: newTime }) 
-      });
-      toast.success("Heure mise à jour.");
-      onMatchUpdate();
-    } catch (error) { 
-      toast.error("Erreur mise à jour."); 
-    }
-  };
   const handleDeleteMatch = async (matchId: string) => {
-    if (!matchId) return;
     try {
       await api(`/api/events/${eventId}/matches/${matchId}`, { method: 'DELETE' });
       toast.success("Match supprimé.");
@@ -164,10 +146,6 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                     </Select>
                   </div>
                 </TabsContent>
-                <div className="space-y-2 mt-4">
-                  <label className="text-sm font-medium">Heure du Match</label>
-                  <Input type="time" value={matchTime} onChange={(e) => setMatchTime(e.target.value)} />
-                </div>
               </Tabs>
               <Button onClick={handleCreateMatch} disabled={isCreating} className="w-full mt-4">
                 {isCreating ? "Création..." : "Créer le Match"}
@@ -185,7 +163,6 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                 <TableHeader>
                   <TableRow>
                     <TableHead>Concurrents</TableHead>
-                    <TableHead>Heure</TableHead>
                     <TableHead>Score</TableHead>
                     <TableHead>Pronostics</TableHead>
                     <TableHead>Gagnant</TableHead>
@@ -199,9 +176,6 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                         {match.matchType === 'individual'
                           ? `${participantsMap.get(match.participant1Id!) || 'N/A'} vs ${participantsMap.get(match.participant2Id!) || 'N/A'}`
                           : `${teamsMap.get(match.team1Id!) || 'N/A'} vs ${teamsMap.get(match.team2Id!) || 'N/A'}`}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {match.time}
                       </TableCell>
                       <TableCell className="font-mono font-bold">
                         {match.participant1Score} - {match.participant2Score}
@@ -242,9 +216,6 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                               <Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => handleUpdateMatchTime(match)}>
-                                <Clock className="mr-2 h-4 w-4" /> Modifier l'heure
-                              </DropdownMenuItem>
                               {!match.winnerId && (
                                 <>
                                   {match.matchType === 'individual' ? (
@@ -279,7 +250,7 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                   ))}
                   {matches.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="h-24 text-center">Aucun match créé pour cet événement.</TableCell>
+                      <TableCell colSpan={5} className="h-24 text-center">Aucun match créé pour cet événement.</TableCell>
                     </TableRow>
                   )}
                 </TableBody>

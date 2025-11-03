@@ -4,7 +4,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Swords, Clock, Users } from 'lucide-react';
+import { Swords, Calendar, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { MatchPrediction } from './MatchPrediction';
@@ -102,10 +102,10 @@ export function LiveMatchCard({ match, index }: LiveMatchCardProps) {
           </div>
           <div className="w-full flex justify-between items-center">
             <div className="flex items-center gap-2 text-muted-foreground">
-              <Clock className="h-4 w-4" />
+              <Calendar className="h-4 w-4" />
               <span>
                 {format(new Date(match.eventDate), "PPP", { locale: fr })}
-                {` à ${match.time}`}
+                {(match as any).time && ` à ${(match as any).time}`}
               </span>
             </div>
             <Link to={`/events/${match.eventId}`} className="text-primary hover:underline font-semibold">

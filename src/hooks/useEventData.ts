@@ -112,7 +112,7 @@ export function useEventData(eventId: string | undefined): EventData {
         avatarUrl: profile?.avatarUrl,
         bio: profile?.bio,
       };
-    }).sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0));
+    }).sort((a, b) => b.totalScore - a.totalScore);
     const teamsWithScores = teams.map(t => {
       const teamParticipants = participantsWithScores.filter(p => p.teamId === t.id);
       const totalScore = teamParticipants.reduce((sum, p) => sum + (p.totalScore || 0), 0);
