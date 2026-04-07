@@ -3,10 +3,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { Trophy, Zap, AlertCircle, RotateCcw } from 'lucide-react';
+import { Trophy, Zap, AlertCircle } from 'lucide-react';
 import { api } from '@/lib/api-client';
 import { toast } from 'sonner';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 interface TournamentSettingsProps {
   eventId: string;
   participantCount: number;
@@ -18,7 +17,6 @@ export function TournamentSettings({ eventId, participantCount, teamCount, onIni
   const [matchType, setMatchType] = useState<'individual' | 'team'>('individual');
   const [size, setSize] = useState('8');
   const [isInitializing, setIsInitializing] = useState(false);
-  const [isResetting, setIsResetting] = useState(false);
   const currentCount = matchType === 'individual' ? participantCount : teamCount;
   const isEnough = currentCount >= parseInt(size, 10) / 2;
   const handleInitialize = async () => {
@@ -36,18 +34,6 @@ export function TournamentSettings({ eventId, participantCount, teamCount, onIni
       setIsInitializing(false);
     }
   };
-  const handleReset = async () => {
-    setIsResetting(true);
-    try {
-      await api(`/api/events/${eventId}/tournament`, { method: 'DELETE' });
-      toast.success("Tournoi réinitialisé.");
-      onInitialized();
-    } catch (error) {
-      toast.error("Échec de la réinitialisation.");
-    } finally {
-      setIsResetting(false);
-    }
-  };
   return (
     <Card className="border-brand-purple/20 shadow-glow">
       <CardHeader>
@@ -60,39 +46,14 @@ export function TournamentSettings({ eventId, participantCount, teamCount, onIni
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {status === 'active' || status === 'finished' ? (
-          <div className="space-y-6">
-            <div className="p-4 bg-green-500/10 text-green-600 rounded-lg flex items-center gap-2 border border-green-500/20">
-              <Zap className="h-5 w-5" />
-              <span>Le tournoi est actuellement <strong>{status === 'active' ? 'en cours' : 'terminé'}</strong>.</span>
-            </div>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" className="w-full text-destructive border-destructive/20 hover:bg-destructive/10">
-                  <RotateCcw className="mr-2 h-4 w-4" />
-                  Réinitialiser le Tournoi
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Réinitialiser l'arbre du tournoi ?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Cette action supprimera tous les matchs du tournoi et remettra le statut à 'Configuration'. 
-                    Les inscriptions des participants resteront inchangées.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Annuler</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleReset} className="bg-destructive hover:bg-destructive/90" disabled={isResetting}>
-                    {isResetting ? "Réinitialisation..." : "Confirmer la réinitialisation"}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+        {status === 'active' ? (
+          <div className="p-4 bg-green-500/10 text-green-600 rounded-lg flex items-center gap-2">
+            <Zap className="h-5 w-5" />
+            Le tournoi est actuellement en cours.
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Type de Compétition</Label>
                 <Select value={matchType} onValueChange={(v) => setMatchType(v as any)}>
@@ -115,18 +76,18 @@ export function TournamentSettings({ eventId, participantCount, teamCount, onIni
                 </Select>
               </div>
             </div>
-            <div className={`p-4 rounded-lg flex items-start gap-3 border ${isEnough ? 'bg-muted border-muted-foreground/10' : 'bg-destructive/10 border-destructive/20'}`}>
+            <div className={`p-4 rounded-lg flex items-start gap-3 ${isEnough ? 'bg-muted' : 'bg-destructive/10'}`}>
               <AlertCircle className={`h-5 w-5 mt-0.5 ${isEnough ? 'text-muted-foreground' : 'text-destructive'}`} />
               <div className="text-sm">
                 <p className="font-semibold">Statut des inscriptions</p>
                 <p className={isEnough ? 'text-muted-foreground' : 'text-destructive'}>
-                  {currentCount} {matchType === 'individual' ? 'participants' : 'équipes'} inscrit(s).
+                  {currentCount} {matchType === 'individual' ? 'participants' : 'équipes'} inscrit(s). 
                   Minimum requis pour un arbre de {size}: {parseInt(size, 10) / 2}.
                 </p>
               </div>
             </div>
-            <Button
-              className="w-full btn-gradient"
+            <Button 
+              className="w-full btn-gradient" 
               disabled={!isEnough || isInitializing}
               onClick={handleInitialize}
             >

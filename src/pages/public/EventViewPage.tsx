@@ -11,6 +11,7 @@ import { fr } from 'date-fns/locale';
 import { Trophy, Users, Swords, Crown, TrendingUp, TrendingDown, ArrowLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
+import { TournamentBracket } from '@/components/public/TournamentBracket';
 import { MatchPrediction } from '@/components/public/MatchPrediction';
 export default function EventViewPage() {
   const { eventId } = useParams<{eventId: string;}>();
@@ -69,13 +70,24 @@ export default function EventViewPage() {
               <h1 className="text-5xl font-bold font-display">{event.name}</h1>
               <p className="text-white/80 text-lg mt-1">
                 {format(new Date(event.date), "EEEE d MMMM yyyy", { locale: fr })}
-                {event.time && ` à ${event.time}`}
-              </p>
-            </div>
+              {event.time && ` à ${event.time}`}
+            </p>
           </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <Card className="lg:col-span-1">
-              <CardHeader>
+        </div>
+
+        {event.isTournament && event.tournamentSize && (
+          <div className="space-y-6">
+            <h2 className="text-3xl font-bold flex items-center gap-2">
+              <Trophy className="text-podium-gold" />
+              Arbre du Tournoi
+            </h2>
+            <TournamentBracket matches={matches} participants={participants} teams={teams} size={event.tournamentSize} />
+          </div>
+        )}
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <Card className="lg:col-span-1">
+            <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Users className="text-primary" /> Participants</CardTitle>
                 <CardDescription>{participants.length} joueurs inscrits</CardDescription>
               </CardHeader>

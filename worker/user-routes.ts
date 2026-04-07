@@ -86,6 +86,25 @@ const reminderSchema = z.object({
   dispatchTime: z.number(),
   type: z.enum(['new_match', 'match_start']),
 });
+const tournamentInitSchema = z.object({
+  matchType: z.enum(['individual', 'team']),
+  size: z.number(),
+});
+
+function shuffleArray<T>(array: T[]): T[] {
+  const newArr = [...array];
+  for (let i = newArr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+  }
+  return newArr;
+}
+
+async function createMatchInDB(env: Env, match: Partial<Match>): Promise<Match> {
+  const newMatch: Match = { id: crypto.randomUUID(), timestamp: Date.now(), ...match } as Match;
+  return await MatchEntity.create(env, newMatch);
+}
+
 // Placeholder functions for external integrations
 async function exchangeCodeForTokens(provider: string, code: string) {
   console.log(`Exchanging code for ${provider} tokens...`);
@@ -854,6 +873,65 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     }
     return ok(c, created);
   });
+
+  app.post('/api/events/:eventId/tournament/initialize', async (c) => {
+    const eventId = c.req.param('eventId');
+    const eventEntity = new EventEntity(c.env, eventId);
+    if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
+    const event = await eventEntity.getState();
+
+    const body = await c.req.json();
+    const parsed = tournamentInitSchema.safeParse(body);
+    if (!parsed.success) return bad(c, 'Invalid tournament config');
+
+    const { matchType, size } = parsed.data;
+    let participants: { id: string }[] = [];
+
+    if (matchType === 'individual') {
+      const eventIndex = new Index<string>(c.env, `event-participants:${eventId}`);
+      const ids = await eventIndex.list();
+      participants = ids.map(id => ({ id }));
+    } else {
+      const eventIndex = new Index<string>(c.env, `event-teams:${eventId}`);
+      const ids = await eventIndex.list();
+      participants = ids.map(id => ({ id }));
+    }
+
+    if (participants.length < size / 2) return bad(c, 'Not enough participants to start tournament');
+
+    // Prepare seeded list (pad with byes if needed, though usually we expect full power of 2)
+    const shuffled = shuffleArray(participants);
+    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
+
+    // Create round 0 matches
+    for (let i = 0; i < size / 2; i++) {
+      const p1 = shuffled[i * 2]?.id;
+      const p2 = shuffled[i * 2 + 1]?.id;
+      
+      const matchPayload: Partial<Match> = {
+        eventId,
+        matchType,
+        round: 0,
+        position: i,
+        timestamp: Date.now(),
+      };
+
+      if (matchType === 'individual') {
+        matchPayload.participant1Id = p1;
+        matchPayload.participant2Id = p2;
+      } else {
+        matchPayload.team1Id = p1;
+        matchPayload.team2Id = p2;
+      }
+
+      const created = await createMatchInDB(c.env, matchPayload);
+      await eventIndex.add(created.id);
+    }
+
+    await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
+    return ok(c, { success: true });
+  });
+
   app.put('/api/events/:eventId/matches/:matchId', async (c) => {
     const { matchId } = c.req.param();
     const matchEntity = new MatchEntity(c.env, matchId);
@@ -865,6 +943,56 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (currentState.winnerId) return bad(c, 'Match already has a winner.');
     const updatedState: Match = { ...currentState, winnerId: parsed.data.winnerId };
     await matchEntity.save(updatedState);
+
+    // Tournament Advancement
+    const event = await new EventEntity(c.env, currentState.eventId).getState();
+    if (event.isTournament && currentState.round !== undefined && currentState.position !== undefined) {
+      const nextRound = currentState.round + 1;
+      const nextPosition = Math.floor(currentState.position / 2);
+      const isFirstSlot = currentState.position % 2 === 0;
+
+      // Find if next match exists
+      const eventIndex = new Index<string>(c.env, `event-matches:${currentState.eventId}`);
+      const allMatchIds = await eventIndex.list();
+      const allMatches = await MatchEntity.getMany(c.env, allMatchIds);
+      
+      let nextMatch = allMatches.find(m => m.round === nextRound && m.position === nextPosition);
+      
+      if (!nextMatch) {
+        // Create it
+        const nextMatchPayload: Partial<Match> = {
+          eventId: currentState.eventId,
+          matchType: currentState.matchType,
+          round: nextRound,
+          position: nextPosition,
+          timestamp: Date.now() + (nextRound * 86400000), // Placeholder: next day
+        };
+        
+        if (currentState.matchType === 'individual') {
+          if (isFirstSlot) nextMatchPayload.participant1Id = parsed.data.winnerId;
+          else nextMatchPayload.participant2Id = parsed.data.winnerId;
+        } else {
+          if (isFirstSlot) nextMatchPayload.team1Id = parsed.data.winnerId;
+          else nextMatchPayload.team2Id = parsed.data.winnerId;
+        }
+        
+        const created = await createMatchInDB(c.env, nextMatchPayload);
+        await eventIndex.add(created.id);
+      } else {
+        // Update it
+        const nextMatchEntity = new MatchEntity(c.env, nextMatch.id);
+        const patch: Partial<Match> = {};
+        if (currentState.matchType === 'individual') {
+          if (isFirstSlot) patch.participant1Id = parsed.data.winnerId;
+          else patch.participant2Id = parsed.data.winnerId;
+        } else {
+          if (isFirstSlot) patch.team1Id = parsed.data.winnerId;
+          else patch.team2Id = parsed.data.winnerId;
+        }
+        await nextMatchEntity.patch(patch);
+      }
+    }
+
     const winnerId = parsed.data.winnerId;
     let winningParticipants: Participant[] = [];
     if (currentState.matchType === 'individual') {

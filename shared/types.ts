@@ -11,6 +11,9 @@ export interface Event {
   description?: string;
   rules?: string;
   imageUrl?: string;
+  isTournament?: boolean;
+  tournamentStatus?: 'setup' | 'active' | 'finished';
+  tournamentSize?: number; // 4, 8, 16, 32
 }
 export interface Participant {
   id: string;
@@ -53,6 +56,8 @@ export interface Match {
   participant1Votes?: number;
   participant2Votes?: number;
   currentUserVote?: string; // Can be participantId or teamId
+  round?: number; // Tournament round (0, 1, 2...)
+  position?: number; // Position in round (0 to 2^n - 1)
 }
 export interface GlobalLeaderboardEntry {
   participantName: string;

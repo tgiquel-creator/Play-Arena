@@ -19,6 +19,7 @@ import { ReEnrollDialog } from "@/components/admin/ReEnrollDialog";
 import { ProfileForm } from "@/components/admin/ProfileForm";
 import { api } from "@/lib/api-client";
 import { toast } from "sonner";
+import { TournamentSettings } from "@/components/admin/TournamentSettings";
 import { AssignBadgeDialog } from "@/components/admin/AssignBadgeDialog";
 export default function EventDetailPage() {
   const { eventId } = useParams<{ eventId: string }>();
@@ -142,6 +143,7 @@ export default function EventDetailPage() {
               <TabsTrigger value="participants" className="rounded-full"><Users className="mr-2 h-4 w-4" />Participants</TabsTrigger>
               <TabsTrigger value="teams" className="rounded-full"><Shield className="mr-2 h-4 w-4" />Équipes</TabsTrigger>
               <TabsTrigger value="matches" className="rounded-full"><Swords className="mr-2 h-4 w-4" />Matchs & Scores</TabsTrigger>
+              <TabsTrigger value="tournament" className="rounded-full"><Trophy className="mr-2 h-4 w-4" />Tournoi</TabsTrigger>
             </TabsList>
             <div className="flex gap-2 self-end sm:self-center">
               {activeTab === 'participants' && (
@@ -170,6 +172,17 @@ export default function EventDetailPage() {
           </TabsContent>
           <TabsContent value="matches" className="mt-4">
             <MatchManagement participants={participants} teams={teams} matches={matches} eventId={eventId!} onMatchUpdate={refetch} scoreEvents={scoreEvents} />
+          </TabsContent>
+          <TabsContent value="tournament" className="mt-4">
+            <div className="max-w-2xl mx-auto py-8">
+              <TournamentSettings 
+                eventId={eventId!} 
+                participantCount={participants.length} 
+                teamCount={teams.length} 
+                onInitialized={refetch} 
+                status={event.tournamentStatus}
+              />
+            </div>
           </TabsContent>
         </Tabs>
       </div>
