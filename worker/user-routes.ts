@@ -340,6 +340,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
           ...match,
           eventName: event.name,
           eventDate: event.date,
+          time: event.time,
           participant1Name: p1?.name,
           participant2Name: p2?.name,
           team1Name: t1?.name,
@@ -595,6 +596,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
           ...match,
           eventName: event?.name || 'Unknown Event',
           eventDate: event?.date || new Date().toISOString(),
+          time: event?.time,
           participant1Name: p1?.name || 'Player 1',
           participant2Name: p2?.name || 'Player 2',
           participant1Score: scores.p1,
@@ -609,6 +611,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
           ...match,
           eventName: event?.name || 'Unknown Event',
           eventDate: event?.date || new Date().toISOString(),
+          time: event?.time,
           team1Name: t1?.name || 'Team 1',
           team2Name: t2?.name || 'Team 2',
           participant1Score: scores.p1,
@@ -875,11 +878,11 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
   });
 
   app.post('/api/events/:eventId/tournament/initialize', async (c) => {
-    const eventId = c.req.param('eventId');
-    const eventEntity = new EventEntity(c.env, eventId);
+    const eventId = c.req.param('eventId');    const eventEntity = new EventEntity(c.env, eventId);
     if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
     const event = await eventEntity.getState();
 
+    if (event.tournamentStatus === 'active') return bad(c, 'Le tournoi est déjà actif.');
     const body = await c.req.json();
     const parsed = tournamentInitSchema.safeParse(body);
     if (!parsed.success) return bad(c, 'Invalid tournament config');

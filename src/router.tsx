@@ -9,7 +9,7 @@ import GlobalLeaderboardPage from "@/pages/admin/GlobalLeaderboardPage";
 import EventViewPage from "@/pages/public/EventViewPage";
 import BadgesPage from "@/pages/admin/BadgesPage";
 import PlayerProfilePage from "@/pages/public/PlayerProfilePage";
-import PublicHomePage from "@/pages/public/PublicHomePage";
+import { HomePage } from "@/pages/HomePage";
 import ParticipantLoginPage from "@/pages/participant/ParticipantLoginPage";
 import ParticipantLayout from "@/pages/participant/ParticipantLayout";
 import ParticipantDashboardPage from "@/pages/participant/ParticipantDashboardPage";
@@ -18,7 +18,7 @@ import ParticipantSettingsPage from "@/pages/participant/ParticipantSettingsPage
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: <PublicHomePage />,
+    element: <HomePage />,
     errorElement: <RouteErrorBoundary />,
   },
   {

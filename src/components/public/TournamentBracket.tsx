@@ -1,7 +1,7 @@
 import React from 'react';
 import { Match, Participant, Team } from '@shared/types';
 import { motion } from 'framer-motion';
-import { Crown, HelpCircle } from 'lucide-react';
+import { Crown, Trophy } from 'lucide-react';
 import { cn } from '@/lib/utils';
 interface TournamentBracketProps {
   matches: Match[];
@@ -118,8 +118,8 @@ export function TournamentBracket({ matches, participants, teams, size }: Tourna
                     )}
                     {/* Final Trophy Indicator */}
                     {roundIdx === numRounds - 1 && isFinished && (
-                      <div className="absolute top-1/2 -right-12 -translate-y-1/2 flex flex-col items-center animate-bounce">
-                        <HelpCircle className="h-8 w-8 text-podium-gold fill-podium-gold/10" />
+                      <div className="absolute top-1/2 -right-12 -translate-y-1/2 flex flex-col items-center animate-pulse">
+                        <Trophy className="h-8 w-8 text-podium-gold fill-podium-gold/20" />
                       </div>
                     )}
                   </motion.div>
