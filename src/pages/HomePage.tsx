@@ -71,8 +71,8 @@ export function HomePage() {
               <Trophy className="h-3 w-3" />
               Compétition en direct
             </div>
-            <h1 className="text-6xl md:text-8xl font-black font-display text-gradient leading-[1.1]">
-              L'Elite du Playground
+            <h1 className="text-6xl md:text-8xl font-black font-display text-gradient leading-[1.1] text-pretty">
+              L'Élite de Playground
             </h1>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto text-pretty">
               Suivez vos athlètes préférés, participez aux tournois et grimpez dans le classement global de Play Arena.

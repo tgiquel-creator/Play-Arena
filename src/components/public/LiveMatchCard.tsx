@@ -105,7 +105,7 @@ export function LiveMatchCard({ match, index }: LiveMatchCardProps) {
               <Calendar className="h-4 w-4" />
               <span>
                 {format(new Date(match.eventDate), "PPP", { locale: fr })}
-                {(match as any).time && ` à ${(match as any).time}`}
+                {match.time && ` à ${match.time}`}
               </span>
             </div>
             <Link to={`/events/${match.eventId}`} className="text-primary hover:underline font-semibold">

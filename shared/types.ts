@@ -90,6 +90,7 @@ export interface PlayerProfile {
 export interface LiveMatch extends Match {
   eventName: string;
   eventDate: string;
+  time?: string;
   participant1Name?: string;
   participant2Name?: string;
   team1Name?: string;
