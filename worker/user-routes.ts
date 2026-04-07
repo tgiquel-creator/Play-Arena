@@ -928,8 +928,31 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       await eventIndex.add(created.id);
     }
 
-    await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
-    return ok(c, { success: true });
+    await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });    return ok(c, { success: true });
+  });
+  app.delete('/api/events/:eventId/tournament', async (c) => {
+    const eventId = c.req.param('eventId');
+    const eventEntity = new EventEntity(c.env, eventId);
+    if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
+    
+    // Find matches associated with the event and the tournament
+    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
+    const matchIds = await eventIndex.list();
+    const allMatches = await MatchEntity.getMany(c.env, matchIds);
+    
+    // Only matches that were part of the bracket (have round defined)
+    const tournamentMatches = allMatches.filter(m => m.round !== undefined);
+    const tMatchIds = tournamentMatches.map(m => m.id);
+    
+    if (tMatchIds.length > 0) {
+      await MatchEntity.deleteMany(c.env, tMatchIds);
+      for (const id of tMatchIds) {
+        await eventIndex.remove(id);
+      }
+    }
+
+    await eventEntity.patch({ isTournament: false, tournamentStatus: 'setup', tournamentSize: undefined });
+    return ok(c, { success: true, message: 'Tournament reset successfully' });
   });
 
   app.put('/api/events/:eventId/matches/:matchId', async (c) => {

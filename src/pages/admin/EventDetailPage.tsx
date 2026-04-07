@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, PlusCircle, Users, Shield, Swords, UserPlus } from "lucide-react";
+import { ArrowLeft, PlusCircle, Users, Shield, Swords, UserPlus, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -175,11 +175,11 @@ export default function EventDetailPage() {
           </TabsContent>
           <TabsContent value="tournament" className="mt-4">
             <div className="max-w-2xl mx-auto py-8">
-              <TournamentSettings 
-                eventId={eventId!} 
-                participantCount={participants.length} 
-                teamCount={teams.length} 
-                onInitialized={refetch} 
+              <TournamentSettings
+                eventId={eventId!}
+                participantCount={participants.length}
+                teamCount={teams.length}
+                onInitialized={refetch}
                 status={event.tournamentStatus}
               />
             </div>
