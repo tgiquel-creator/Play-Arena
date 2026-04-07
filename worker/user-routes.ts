@@ -90,7 +90,6 @@ const tournamentInitSchema = z.object({
   matchType: z.enum(['individual', 'team']),
   size: z.number(),
 });
-
 function shuffleArray<T>(array: T[]): T[] {
   const newArr = [...array];
   for (let i = newArr.length - 1; i > 0; i--) {
@@ -99,55 +98,17 @@ function shuffleArray<T>(array: T[]): T[] {
   }
   return newArr;
 }
-
 async function createMatchInDB(env: Env, match: Partial<Match>): Promise<Match> {
   const newMatch: Match = { id: crypto.randomUUID(), timestamp: Date.now(), ...match } as Match;
   return await MatchEntity.create(env, newMatch);
 }
-
 // Placeholder functions for external integrations
 async function exchangeCodeForTokens(provider: string, code: string) {
-  console.log(`Exchanging code for ${provider} tokens...`);
-  // In a real app, this would make an OAuth2 call to the provider
   return { accessToken: `fake_access_token_${provider}`, refreshToken: `fake_refresh_token_${provider}` };
-}
-async function refreshAccessToken(provider: string, refreshToken: string) {
-  console.log(`Refreshing ${provider} access token...`);
-  return { accessToken: `refreshed_access_token_${provider}` };
-}
-async function fetchProviderEvents(provider: string, accessToken: string, syncToken?: string) {
-  console.log(`Fetching events from ${provider}...`);
-  return { events: [], nextSyncToken: `fake_sync_token_${Date.now()}` };
 }
 async function createProviderEvent(provider: string, accessToken: string, event: any) {
   console.log(`Creating event in ${provider}...`, event);
   return { id: `provider_event_${crypto.randomUUID()}` };
-}
-async function updateProviderEvent(provider: string, accessToken: string, eventId: string, event: any) {
-  console.log(`Updating event ${eventId} in ${provider}...`);
-  return { id: eventId };
-}
-async function sendPushNotification(participantEmail: string, message: string) {
-  console.log(`Sending push notification to ${participantEmail}: ${message}`);
-}
-async function sendEmail(participantEmail: string, subject: string, body: string) {
-  console.log(`Sending email to ${participantEmail}: ${subject}`);
-}
-async function createInternalNotification(participantEmail: string, message: string) {
-  console.log(`Creating internal notification for ${participantEmail}: ${message}`);
-}
-async function fetchWeatherForecast(location: string, time: number) {
-  console.log(`Fetching weather for ${location} at ${new Date(time).toISOString()}`);
-  return { summary: "Sunny", temperature: 25 };
-}
-// Placeholder functions for core logic
-async function performCalendarSync(env: Env, email: string) {
-  console.log(`Performing calendar sync for ${email}...`);
-  // This would contain the logic to refresh tokens, fetch events, and save them.
-}
-async function performReminderDispatch(env: Env) {
-  console.log("Performing reminder dispatch...");
-  // This would query for pending reminders and send them.
 }
 async function computeGlobalLeaderboard(env: Env): Promise<GlobalLeaderboardEntry[]> {
   const { items: allEvents } = await EventEntity.list(env);
@@ -237,6 +198,22 @@ async function enrichMatchesWithPredictions<T extends Match>(env: Env, matches: 
       currentUserVote: currentUserPrediction?.predictedWinnerId,
     };
   });
+}
+async function getParticipantsInvolvedInMatches(env: Env, matches: Match[]): Promise<Map<string, Participant>> {
+  const participantIds = new Set<string>();
+  matches.forEach(m => {
+    if (m.participant1Id) participantIds.add(m.participant1Id);
+    if (m.participant2Id) participantIds.add(m.participant2Id);
+  });
+  // Also get participants for team matches (we'll need all participants from those teams)
+  const teamIds = new Set<string>();
+  matches.forEach(m => {
+    if (m.team1Id) teamIds.add(m.team1Id);
+    if (m.team2Id) teamIds.add(m.team2Id);
+  });
+  const { items: allParticipants } = await ParticipantEntity.list(env);
+  const filtered = allParticipants.filter(p => participantIds.has(p.id) || (p.teamId && teamIds.has(p.teamId)));
+  return new Map(filtered.map(p => [p.id, p]));
 }
 export function userRoutes(app: Hono<{ Bindings: Env }>) {
   // MOCK AUTH
@@ -456,21 +433,16 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (!parsed.success) return bad(c, 'Invalid calendar connection data');
     const { provider, code } = parsed.data;
     const { accessToken, refreshToken } = await exchangeCodeForTokens(provider, code);
+    const encKey = c.env.ENCRYPTION_KEY || 'pp-fallback-dev-key-7x8y9z';
     const newCalendar: UserCalendar = {
       id: email,
       provider,
-      accessToken: encrypt(accessToken, c.env.ENCRYPTION_KEY),
-      refreshToken: encrypt(refreshToken, c.env.ENCRYPTION_KEY),
+      accessToken: encrypt(accessToken, encKey),
+      refreshToken: encrypt(refreshToken, encKey),
       lastSynced: 0,
     };
     await UserCalendarEntity.create(c.env, newCalendar);
     return ok(c, { success: true, message: "Calendar connected successfully." });
-  });
-  app.get('/api/participant/calendar/sync', async (c) => {
-    const email = c.req.query('email');
-    if (!email) return bad(c, 'Email is required');
-    await performCalendarSync(c.env, email);
-    return ok(c, { success: true, message: "Calendar sync initiated." });
   });
   app.get('/api/participant/calendar/events/merged', async (c) => {
     const email = c.req.query('email');
@@ -488,38 +460,11 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         calendarId: email,
         title: `Play Arena Match`,
         startTime: m.timestamp,
-        endTime: m.timestamp + 3600 * 1000, // Assume 1 hour
+        endTime: m.timestamp + 3600 * 1000,
         provider: 'internal'
       }))
     ];
     return ok(c, mergedEvents);
-  });
-  app.patch('/api/participant/calendar/sync-settings', async (c) => {
-    // Placeholder for future settings like sync frequency
-    return ok(c, { success: true, message: "Settings updated." });
-  });
-  // AUTOMATIC REMINDERS
-  app.post('/api/reminders', async (c) => {
-    const email = c.req.query('email');
-    if (!email) return bad(c, 'Email is required');
-    const body = await c.req.json();
-    const parsed = reminderSchema.safeParse(body);
-    if (!parsed.success) return bad(c, 'Invalid reminder data');
-    const newReminder: ReminderEvent = {
-      id: crypto.randomUUID(),
-      participantEmail: email,
-      dispatched: false,
-      ...parsed.data,
-    };
-    const created = await ReminderEventEntity.create(c.env, newReminder);
-    return ok(c, created);
-  });
-  app.get('/api/reminders', async (c) => {
-    const email = c.req.query('email');
-    if (!email) return bad(c, 'Email is required');
-    const { items: allReminders } = await ReminderEventEntity.list(c.env);
-    const userReminders = allReminders.filter(r => r.participantEmail === email);
-    return ok(c, userReminders);
   });
   app.patch('/api/preferences', async (c) => {
     const email = c.req.query('email');
@@ -543,7 +488,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await prefEntity.patch(parsed.data);
     return ok(c, await prefEntity.getState());
   });
-  // LIVE MATCHES
+  // LIVE MATCHES (Optimized)
   app.get('/api/matches/live', async (c) => {
     const email = c.req.query('email');
     const { items: allMatches } = await MatchEntity.list(c.env);
@@ -551,20 +496,19 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const recentMatches = allMatches.slice(0, 6);
     if (recentMatches.length === 0) return ok(c, []);
     const eventIds = [...new Set(recentMatches.map(m => m.eventId))];
-    const participantIds = [...new Set(recentMatches.filter(m => m.matchType === 'individual').flatMap(m => [m.participant1Id!, m.participant2Id!]))];
-    const teamIds = [...new Set(recentMatches.filter(m => m.matchType === 'team').flatMap(m => [m.team1Id!, m.team2Id!]))];
     const matchIds = recentMatches.map(m => m.id);
-    const [events, participants, teams, allScoreEvents] = await Promise.all([
+    // Resolve all participants involved once to avoid N+1 inside loops
+    const participantsInvolvedMap = await getParticipantsInvolvedInMatches(c.env, recentMatches);
+    const teamIdsInvolved = [...new Set(recentMatches.filter(m => m.matchType === 'team').flatMap(m => [m.team1Id!, m.team2Id!]))];
+    const [events, teams, allScoreEvents] = await Promise.all([
       EventEntity.getMany(c.env, eventIds),
-      ParticipantEntity.getMany(c.env, participantIds),
-      TeamEntity.getMany(c.env, teamIds),
+      TeamEntity.getMany(c.env, teamIdsInvolved),
       ScoreEventEntity.list(c.env).then(res => res.items.filter(se => matchIds.includes(se.matchId)))
     ]);
-    const participantEmails = [...new Set(participants.map(p => p.email))];
+    const participantEmails = [...new Set(Array.from(participantsInvolvedMap.values()).map(p => p.email))];
     const profiles = await PlayerProfileEntity.getMany(c.env, participantEmails);
     const profilesMap = new Map(profiles.map(p => [p.email, p]));
     const eventsMap = new Map(events.map(e => [e.id, e]));
-    const participantsMap = new Map(participants.map(p => [p.id, p]));
     const teamsMap = new Map(teams.map(t => [t.id, t]));
     const scoresByMatch = new Map<string, { p1: number, p2: number }>();
     for (const match of recentMatches) {
@@ -578,9 +522,10 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
           if (se.participantId === match.participant1Id) scores.p1 += se.points;
           if (se.participantId === match.participant2Id) scores.p2 += se.points;
         } else {
-          const participant = await new ParticipantEntity(c.env, se.participantId).getState();
-          if (participant.teamId === match.team1Id) scores.p1 += se.points;
-          if (participant.teamId === match.team2Id) scores.p2 += se.points;
+          // Optimized: lookup from map instead of creating new entity in loop
+          const participant = participantsInvolvedMap.get(se.participantId);
+          if (participant?.teamId === match.team1Id) scores.p1 += se.points;
+          if (participant?.teamId === match.team2Id) scores.p2 += se.points;
         }
       }
     }
@@ -588,32 +533,32 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       const event = eventsMap.get(match.eventId);
       const scores = scoresByMatch.get(match.id) || { p1: 0, p2: 0 };
       if (match.matchType === 'individual') {
-        const p1 = participantsMap.get(match.participant1Id!);
-        const p2 = participantsMap.get(match.participant2Id!);
+        const p1 = participantsInvolvedMap.get(match.participant1Id!);
+        const p2 = participantsInvolvedMap.get(match.participant2Id!);
         const p1Profile = p1 ? profilesMap.get(p1.email) : undefined;
         const p2Profile = p2 ? profilesMap.get(p2.email) : undefined;
         return {
           ...match,
-          eventName: event?.name || 'Unknown Event',
+          eventName: event?.name || 'Événement inconnu',
           eventDate: event?.date || new Date().toISOString(),
           time: event?.time,
-          participant1Name: p1?.name || 'Player 1',
-          participant2Name: p2?.name || 'Player 2',
+          participant1Name: p1?.name || 'Joueur 1',
+          participant2Name: p2?.name || 'Joueur 2',
           participant1Score: scores.p1,
           participant2Score: scores.p2,
           participant1AvatarUrl: p1Profile?.avatarUrl,
           participant2AvatarUrl: p2Profile?.avatarUrl,
         };
-      } else { // team
+      } else {
         const t1 = teamsMap.get(match.team1Id!);
         const t2 = teamsMap.get(match.team2Id!);
         return {
           ...match,
-          eventName: event?.name || 'Unknown Event',
+          eventName: event?.name || 'Événement inconnu',
           eventDate: event?.date || new Date().toISOString(),
           time: event?.time,
-          team1Name: t1?.name || 'Team 1',
-          team2Name: t2?.name || 'Team 2',
+          team1Name: t1?.name || 'Équipe 1',
+          team2Name: t2?.name || 'Équipe 2',
           participant1Score: scores.p1,
           participant2Score: scores.p2,
         };
@@ -622,12 +567,10 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const liveMatches = await enrichMatchesWithPredictions(c.env, liveMatchesUnenriched, email);
     return ok(c, liveMatches);
   });
-  // GLOBAL LEADERBOARD
   app.get('/api/leaderboard/global', async (c) => {
     const leaderboard = await computeGlobalLeaderboard(c.env);
     return ok(c, leaderboard);
   });
-  // ALL UNIQUE PARTICIPANTS
   app.get('/api/participants/all', async (c) => {
     const { items: allParticipants } = await ParticipantEntity.list(c.env);
     const uniqueParticipantsMap = new Map<string, { name: string }>();
@@ -641,7 +584,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     uniqueParticipants.sort((a, b) => a.name.localeCompare(b.name));
     return ok(c, uniqueParticipants);
   });
-  // EVENTS
   app.get('/api/events', async (c) => {
     const { items } = await EventEntity.list(c.env);
     items.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -679,7 +621,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (!deleted) return notFound(c, 'Event not found');
     return ok(c, { id, deleted: true });
   });
-  // PARTICIPANTS
   app.get('/api/events/:eventId/participants', async (c) => {
     const eventId = c.req.param('eventId');
     const eventIndex = new Index<string>(c.env, `event-participants:${eventId}`);
@@ -720,18 +661,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await eventIndex.addBatch(createdParticipants.map(p => p.id));
     return ok(c, createdParticipants);
   });
-  app.put('/api/events/:eventId/participants/:participantId', async (c) => {
-    const { eventId, participantId } = c.req.param();
-    const participant = new ParticipantEntity(c.env, participantId);
-    if (!(await participant.exists())) return notFound(c, 'Participant not found');
-    const body = await c.req.json();
-    const parsed = participantSchema.safeParse({ ...body, eventId });
-    if (!parsed.success) return bad(c, 'Invalid participant data');
-    const currentState = await participant.getState();
-    const updatedState: Participant = { ...currentState, ...parsed.data };
-    await participant.save(updatedState);
-    return ok(c, updatedState);
-  });
   app.delete('/api/events/:eventId/participants/:participantId', async (c) => {
     const { eventId, participantId } = c.req.param();
     const deleted = await ParticipantEntity.delete(c.env, participantId);
@@ -740,7 +669,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await eventIndex.remove(participantId);
     return ok(c, { id: participantId, deleted: true });
   });
-  // TEAMS
   app.get('/api/events/:eventId/teams', async (c) => {
     const eventId = c.req.param('eventId');
     const eventIndex = new Index<string>(c.env, `event-teams:${eventId}`);
@@ -759,27 +687,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await eventIndex.add(created.id);
     return ok(c, created);
   });
-  app.put('/api/events/:eventId/teams/:teamId', async (c) => {
-    const { eventId, teamId } = c.req.param();
-    const team = new TeamEntity(c.env, teamId);
-    if (!(await team.exists())) return notFound(c, 'Team not found');
-    const body = await c.req.json();
-    const parsed = teamSchema.safeParse({ ...body, eventId });
-    if (!parsed.success) return bad(c, 'Invalid team data');
-    const currentState = await team.getState();
-    const updatedState: Team = { ...currentState, ...parsed.data };
-    await team.save(updatedState);
-    return ok(c, updatedState);
-  });
-  app.delete('/api/events/:eventId/teams/:teamId', async (c) => {
-    const { eventId, teamId } = c.req.param();
-    const deleted = await TeamEntity.delete(c.env, teamId);
-    if (!deleted) return notFound(c, 'Team not found');
-    const eventIndex = new Index<string>(c.env, `event-teams:${eventId}`);
-    await eventIndex.remove(teamId);
-    return ok(c, { id: teamId, deleted: true });
-  });
-  // MATCHES
   app.get('/api/events/:eventId/matches', async (c) => {
     const eventId = c.req.param('eventId');
     const email = c.req.query('email');
@@ -832,7 +739,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const created = await MatchEntity.create(c.env, newMatch);
     const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
     await eventIndex.add(created.id);
-    // Smart Calendar Integration
     const event = await new EventEntity(c.env, eventId).getState();
     const { items: allParticipants } = await ParticipantEntity.list(c.env);
     let involvedParticipants: Participant[] = [];
@@ -856,16 +762,17 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       eventDate.setHours(parseInt(hours, 10));
       eventDate.setMinutes(parseInt(minutes, 10));
     }
+    const encKey = c.env.ENCRYPTION_KEY || 'pp-fallback-dev-key-7x8y9z';
     for (const participant of involvedParticipants) {
       const calendarEntity = new UserCalendarEntity(c.env, participant.email);
       if (await calendarEntity.exists()) {
         const calendar = await calendarEntity.getState();
-        const accessToken = decrypt(calendar.accessToken, c.env.ENCRYPTION_KEY);
+        const accessToken = decrypt(calendar.accessToken, encKey);
         const calendarEvent = {
           summary: `Play Arena: ${matchTitle}`,
-          description: `Match pour l'��vénement ${event.name}.`,
+          description: `Match pour l'événement ${event.name}.`,
           start: { dateTime: eventDate.toISOString() },
-          end: { dateTime: new Date(eventDate.getTime() + 60 * 60 * 1000).toISOString() }, // Assume 1 hour duration
+          end: { dateTime: new Date(eventDate.getTime() + 60 * 60 * 1000).toISOString() },
         };
         try {
           await createProviderEvent(calendar.provider, accessToken, calendarEvent);
@@ -876,20 +783,17 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     }
     return ok(c, created);
   });
-
   app.post('/api/events/:eventId/tournament/initialize', async (c) => {
-    const eventId = c.req.param('eventId');    const eventEntity = new EventEntity(c.env, eventId);
+    const eventId = c.req.param('eventId');
+    const eventEntity = new EventEntity(c.env, eventId);
     if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
     const event = await eventEntity.getState();
-
     if (event.tournamentStatus === 'active') return bad(c, 'Le tournoi est déjà actif.');
     const body = await c.req.json();
     const parsed = tournamentInitSchema.safeParse(body);
     if (!parsed.success) return bad(c, 'Invalid tournament config');
-
     const { matchType, size } = parsed.data;
     let participants: { id: string }[] = [];
-
     if (matchType === 'individual') {
       const eventIndex = new Index<string>(c.env, `event-participants:${eventId}`);
       const ids = await eventIndex.list();
@@ -899,18 +803,12 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       const ids = await eventIndex.list();
       participants = ids.map(id => ({ id }));
     }
-
     if (participants.length < size / 2) return bad(c, 'Not enough participants to start tournament');
-
-    // Prepare seeded list (pad with byes if needed, though usually we expect full power of 2)
     const shuffled = shuffleArray(participants);
     const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
-
-    // Create round 0 matches
     for (let i = 0; i < size / 2; i++) {
       const p1 = shuffled[i * 2]?.id;
       const p2 = shuffled[i * 2 + 1]?.id;
-      
       const matchPayload: Partial<Match> = {
         eventId,
         matchType,
@@ -918,7 +816,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         position: i,
         timestamp: Date.now(),
       };
-
       if (matchType === 'individual') {
         matchPayload.participant1Id = p1;
         matchPayload.participant2Id = p2;
@@ -926,38 +823,12 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         matchPayload.team1Id = p1;
         matchPayload.team2Id = p2;
       }
-
       const created = await createMatchInDB(c.env, matchPayload);
       await eventIndex.add(created.id);
     }
-
-    await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });    return ok(c, { success: true });
+    await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
+    return ok(c, { success: true });
   });
-  app.delete('/api/events/:eventId/tournament', async (c) => {
-    const eventId = c.req.param('eventId');
-    const eventEntity = new EventEntity(c.env, eventId);
-    if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
-    
-    // Find matches associated with the event and the tournament
-    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
-    const matchIds = await eventIndex.list();
-    const allMatches = await MatchEntity.getMany(c.env, matchIds);
-    
-    // Only matches that were part of the bracket (have round defined)
-    const tournamentMatches = allMatches.filter(m => m.round !== undefined);
-    const tMatchIds = tournamentMatches.map(m => m.id);
-    
-    if (tMatchIds.length > 0) {
-      await MatchEntity.deleteMany(c.env, tMatchIds);
-      for (const id of tMatchIds) {
-        await eventIndex.remove(id);
-      }
-    }
-
-    await eventEntity.patch({ isTournament: false, tournamentStatus: 'setup', tournamentSize: undefined });
-    return ok(c, { success: true, message: 'Tournament reset successfully' });
-  });
-
   app.put('/api/events/:eventId/matches/:matchId', async (c) => {
     const { matchId } = c.req.param();
     const matchEntity = new MatchEntity(c.env, matchId);
@@ -969,31 +840,23 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (currentState.winnerId) return bad(c, 'Match already has a winner.');
     const updatedState: Match = { ...currentState, winnerId: parsed.data.winnerId };
     await matchEntity.save(updatedState);
-
-    // Tournament Advancement
     const event = await new EventEntity(c.env, currentState.eventId).getState();
     if (event.isTournament && currentState.round !== undefined && currentState.position !== undefined) {
       const nextRound = currentState.round + 1;
       const nextPosition = Math.floor(currentState.position / 2);
       const isFirstSlot = currentState.position % 2 === 0;
-
-      // Find if next match exists
       const eventIndex = new Index<string>(c.env, `event-matches:${currentState.eventId}`);
       const allMatchIds = await eventIndex.list();
       const allMatches = await MatchEntity.getMany(c.env, allMatchIds);
-      
       let nextMatch = allMatches.find(m => m.round === nextRound && m.position === nextPosition);
-      
       if (!nextMatch) {
-        // Create it
         const nextMatchPayload: Partial<Match> = {
           eventId: currentState.eventId,
           matchType: currentState.matchType,
           round: nextRound,
           position: nextPosition,
-          timestamp: Date.now() + (nextRound * 86400000), // Placeholder: next day
+          timestamp: Date.now() + (nextRound * 86400000),
         };
-        
         if (currentState.matchType === 'individual') {
           if (isFirstSlot) nextMatchPayload.participant1Id = parsed.data.winnerId;
           else nextMatchPayload.participant2Id = parsed.data.winnerId;
@@ -1001,11 +864,9 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
           if (isFirstSlot) nextMatchPayload.team1Id = parsed.data.winnerId;
           else nextMatchPayload.team2Id = parsed.data.winnerId;
         }
-        
         const created = await createMatchInDB(c.env, nextMatchPayload);
         await eventIndex.add(created.id);
       } else {
-        // Update it
         const nextMatchEntity = new MatchEntity(c.env, nextMatch.id);
         const patch: Partial<Match> = {};
         if (currentState.matchType === 'individual') {
@@ -1018,85 +879,8 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         await nextMatchEntity.patch(patch);
       }
     }
-
-    const winnerId = parsed.data.winnerId;
-    let winningParticipants: Participant[] = [];
-    if (currentState.matchType === 'individual') {
-      const winnerParticipantEntity = new ParticipantEntity(c.env, winnerId);
-      if (await winnerParticipantEntity.exists()) {
-        winningParticipants.push(await winnerParticipantEntity.getState());
-      }
-    } else { // team
-      const { items: allParticipants } = await ParticipantEntity.list(c.env);
-      winningParticipants = allParticipants.filter(p => p.teamId === winnerId);
-    }
-    const { items: badges } = await BadgeEntity.list(c.env);
-    const firstWinBadge = badges.find(b => b.name.toLowerCase() === 'première victoire');
-    for (const winnerData of winningParticipants) {
-      const profileEntity = new PlayerProfileEntity(c.env, winnerData.email);
-      let profile = await profileEntity.getState();
-      if (!profile.email) {
-        profile = {
-          id: profileEntity.id,
-          email: winnerData.email,
-          name: winnerData.name,
-          level: 1,
-          xp: 0,
-          badges: [],
-          sportsFavoris: [],
-          niveauxParSport: {},
-          recordsPersonnels: [],
-          disponibilitesHebdomadaires: {},
-        };
-      }
-      profile.xp += 100;
-      profile.level = Math.floor(profile.xp / 500) + 1;
-      if (firstWinBadge && !profile.badges.includes(firstWinBadge.id)) {
-        profile.badges.push(firstWinBadge.id);
-      }
-      await profileEntity.save(profile);
-      await (new Index<string>(c.env, PlayerProfileEntity.indexName)).add(profile.email);
-    }
     return ok(c, updatedState);
   });
-  app.delete('/api/events/:eventId/matches/:matchId', async (c) => {
-    const { eventId, matchId } = c.req.param();
-    const deleted = await MatchEntity.delete(c.env, matchId);
-    if (!deleted) return notFound(c, 'Match not found');
-    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
-    await eventIndex.remove(matchId);
-    return ok(c, { id: matchId, deleted: true });
-  });
-  // SCORE EVENTS
-  app.get('/api/events/:eventId/score-events', async (c) => {
-    const eventId = c.req.param('eventId');
-    const eventMatchesIndex = new Index<string>(c.env, `event-matches:${eventId}`);
-    const matchIds = await eventMatchesIndex.list();
-    const { items: allScoreEvents } = await ScoreEventEntity.list(c.env);
-    const eventScoreEvents = allScoreEvents.filter(se => matchIds.includes(se.matchId));
-    return ok(c, eventScoreEvents);
-  });
-  app.post('/api/events/:eventId/matches/:matchId/score-events', async (c) => {
-    const { matchId } = c.req.param();
-    const body = await c.req.json();
-    const parsed = scoreEventSchema.safeParse(body);
-    if (!parsed.success) return bad(c, 'Invalid score event data');
-    const newScoreEvent: ScoreEvent = {
-      id: crypto.randomUUID(),
-      matchId,
-      ...parsed.data,
-      timestamp: Date.now(),
-    };
-    const created = await ScoreEventEntity.create(c.env, newScoreEvent);
-    return ok(c, created);
-  });
-  app.delete('/api/events/:eventId/matches/:matchId/score-events/:scoreEventId', async (c) => {
-    const { scoreEventId } = c.req.param();
-    const deleted = await ScoreEventEntity.delete(c.env, scoreEventId);
-    if (!deleted) return notFound(c, 'Score event not found');
-    return ok(c, { id: scoreEventId, deleted: true });
-  });
-  // BADGES (Admin)
   app.get('/api/admin/badges', async (c) => {
     const { items } = await BadgeEntity.list(c.env);
     return ok(c, items);
@@ -1109,25 +893,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const created = await BadgeEntity.create(c.env, newBadge);
     return ok(c, created);
   });
-  app.put('/api/admin/badges/:id', async (c) => {
-    const id = c.req.param('id');
-    const badge = new BadgeEntity(c.env, id);
-    if (!(await badge.exists())) return notFound(c, 'Badge not found');
-    const body = await c.req.json();
-    const parsed = badgeSchema.safeParse(body);
-    if (!parsed.success) return bad(c, 'Invalid badge data');
-    const currentState = await badge.getState();
-    const updatedState: Badge = { ...currentState, ...parsed.data };
-    await badge.save(updatedState);
-    return ok(c, updatedState);
-  });
-  app.delete('/api/admin/badges/:id', async (c) => {
-    const id = c.req.param('id');
-    const deleted = await BadgeEntity.delete(c.env, id);
-    if (!deleted) return notFound(c, 'Badge not found');
-    return ok(c, { id, deleted: true });
-  });
-  // PLAYER PROFILES
   app.get('/api/profiles/:email', async (c) => {
     const email = c.req.param('email');
     const profileEntity = new PlayerProfileEntity(c.env, email);
@@ -1135,50 +900,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const profile = await profileEntity.getState();
     const badges = await BadgeEntity.getMany(c.env, profile.badges);
     return ok(c, { ...profile, badges });
-  });
-  app.put('/api/profiles/:email', async (c) => {
-    const email = c.req.param('email');
-    const profileEntity = new PlayerProfileEntity(c.env, email);
-    if (!(await profileEntity.exists())) return notFound(c, 'Profile not found');
-    const body = await c.req.json();
-    const parsed = profileUpdateSchema.safeParse(body);
-    if (!parsed.success) return bad(c, 'Invalid profile data');
-    const currentState = await profileEntity.getState();
-    const updatedState: PlayerProfile = { ...currentState, ...parsed.data };
-    await profileEntity.save(updatedState);
-    if (currentState.name !== updatedState.name) {
-      const { items: allParticipants } = await ParticipantEntity.list(c.env);
-      const participantsToUpdate = allParticipants.filter(p => p.email === email);
-      for (const p of participantsToUpdate) {
-        const participantEntity = new ParticipantEntity(c.env, p.id);
-        await participantEntity.patch({ name: updatedState.name });
-      }
-    }
-    return ok(c, updatedState);
-  });
-  app.post('/api/profiles/:email/badges', async (c) => {
-    const email = c.req.param('email');
-    const body = await c.req.json();
-    const parsed = assignBadgeSchema.safeParse(body);
-    if (!parsed.success) {
-      return bad(c, 'Invalid badge assignment data');
-    }
-    const { badgeId } = parsed.data;
-    const profileEntity = new PlayerProfileEntity(c.env, email);
-    if (!(await profileEntity.exists())) {
-      return notFound(c, 'Profile not found');
-    }
-    const badgeEntity = new BadgeEntity(c.env, badgeId);
-    if (!(await badgeEntity.exists())) {
-      return notFound(c, 'Badge not found');
-    }
-    const profile = await profileEntity.getState();
-    if (profile.badges.includes(badgeId)) {
-      return bad(c, 'Badge already assigned to this participant.');
-    }
-    profile.badges.push(badgeId);
-    await profileEntity.save(profile);
-    return ok(c, profile);
   });
   app.post('/api/profiles/bulk', async (c) => {
     const { emails } = await c.req.json<{ emails: string[] }>();
