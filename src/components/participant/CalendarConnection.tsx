@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar, CheckCircle, Link as LinkIcon } from "lucide-react";
+import { Calendar, CheckCircle, Link as LinkIcon, RefreshCcw } from "lucide-react";
 import { useParticipantAuthStore } from "@/stores/participantAuthStore";
 import { api } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -11,86 +11,116 @@ export function CalendarConnection() {
   const participant = useParticipantAuthStore(s => s.participant);
   const [connection, setConnection] = useState<UserCalendar | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const fetchConnection = async () => {
+    if (!participant?.email) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const data = await api<UserCalendar>(`/api/participant/calendar?email=${encodeURIComponent(participant.email)}`);
+      setConnection(data);
+    } catch (error) {
+      setConnection(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
   useEffect(() => {
-    const fetchConnection = async () => {
-      if (!participant?.email) {
-        setIsLoading(false);
-        return;
-      }
-      setIsLoading(true);
-      try {
-        const data = await api<UserCalendar>(`/api/participant/calendar?email=${encodeURIComponent(participant.email)}`);
-        setConnection(data);
-      } catch (error) {
-        // Not found is expected if not connected
-        if (!(error instanceof Error && error.message.toLowerCase().includes('not found'))) {
-          console.error("Calendar check error:", error);
-        }
-        setConnection(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
     fetchConnection();
   }, [participant?.email]);
   const handleConnect = async (provider: 'google' | 'outlook') => {
     if (!participant?.email) return;
-    toast.info(`Redirection vers ${provider} pour l'authentification...`, {
-      description: "Ceci est une simulation d'OAuth.",
+    setIsConnecting(true);
+    toast.info(`Initialisation de la synchronisation avec ${provider}...`, {
+      description: "Ceci est une simulation d'authentification sécurisée.",
     });
     try {
-      const fakeCode = `fake-code-for-${provider}-${Date.now()}`;
-      await api(`/api/participant/calendar/connect?email=${encodeURIComponent(participant.email)}`, {
+      const fakeCode = `auth_code_${provider}_${crypto.randomUUID()}`;
+      const response = await api<{ message: string; count: number }>(`/api/participant/calendar/connect?email=${encodeURIComponent(participant.email)}`, {
         method: 'POST',
         body: JSON.stringify({ provider, code: fakeCode }),
       });
-      toast.success(`Calendrier ${provider} connecté avec succès !`);
+      toast.success("Calendrier connecté !", {
+        description: response.message,
+      });
+      // Update local state immediately
       setConnection({
         id: participant.email,
         provider,
-        accessToken: '',
-        refreshToken: '',
+        accessToken: 'HIDDEN',
+        refreshToken: 'HIDDEN',
         lastSynced: Date.now(),
       });
+      // Force a refresh of everything
+      window.dispatchEvent(new CustomEvent('calendar-synced'));
     } catch (error) {
       toast.error("Échec de la connexion au calendrier.");
+    } finally {
+      setIsConnecting(false);
     }
   };
   return (
-    <Card>
+    <Card className="border-primary/20 shadow-soft">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Calendar className="text-primary" />
+          <Calendar className="text-primary h-5 w-5" />
           Calendrier Intelligent
         </CardTitle>
         <CardDescription>
-          Connectez votre calendrier pour synchroniser vos matchs et ne jamais manquer une partie.
+          Connectez votre agenda pour synchroniser vos prochains matchs et recevoir des rappels automatiques.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full rounded-xl" />
         ) : connection ? (
-          <div className="flex items-center justify-between p-3 bg-green-500/10 text-green-700 dark:text-green-400 rounded-lg">
-            <div className="flex items-center gap-2">
-              <CheckCircle />
-              <span className="font-semibold">
-                Connecté à {connection.provider.charAt(0).toUpperCase() + connection.provider.slice(1)}
-              </span>
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between p-4 bg-green-500/10 text-green-700 dark:text-green-400 rounded-2xl border border-green-500/20">
+              <div className="flex items-center gap-3">
+                <CheckCircle className="h-5 w-5" />
+                <div className="flex flex-col">
+                  <span className="font-bold">
+                    Connecté à {connection.provider.charAt(0).toUpperCase() + connection.provider.slice(1)}
+                  </span>
+                  <span className="text-xs opacity-80">
+                    Dernière sync: {new Date(connection.lastSynced).toLocaleTimeString()}
+                  </span>
+                </div>
+              </div>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                className="text-red-500 hover:text-red-600 hover:bg-red-500/10" 
+                onClick={() => toast.info("Option de déconnexion prochainement disponible.")}
+              >
+                Déconnecter
+              </Button>
             </div>
-            <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-500" onClick={() => toast.info("Déconnexion à venir.")}>
-              Déconnecter
+            <Button variant="outline" size="sm" className="w-fit" onClick={fetchConnection}>
+              <RefreshCcw className="mr-2 h-4 w-4" />
+              Forcer la mise à jour
             </Button>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row gap-4">
-            <Button className="w-full" onClick={() => handleConnect('google')}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Button 
+              className="w-full h-12 rounded-xl bg-[#4285F4] hover:bg-[#4285F4]/90 text-white border-0" 
+              onClick={() => handleConnect('google')}
+              disabled={isConnecting}
+            >
               <LinkIcon className="mr-2 h-4 w-4" />
-              Connecter Google Calendar
+              Google Calendar
             </Button>
-            <Button className="w-full" variant="secondary" onClick={() => handleConnect('outlook')}>
+            <Button 
+              className="w-full h-12 rounded-xl bg-[#0078D4] hover:bg-[#0078D4]/90 text-white border-0" 
+              variant="secondary" 
+              onClick={() => handleConnect('outlook')}
+              disabled={isConnecting}
+            >
               <LinkIcon className="mr-2 h-4 w-4" />
-              Connecter Outlook Calendar
+              Outlook Calendar
             </Button>
           </div>
         )}
