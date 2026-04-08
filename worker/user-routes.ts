@@ -163,9 +163,9 @@ async function createProviderEvent(provider: string, accessToken: string, event:
   return response;
 }
 async function computeGlobalLeaderboard(env: Env): Promise<GlobalLeaderboardEntry[]> {
-  const { items: allEvents } = await EventEntity.list(env);
-  const { items: allParticipants } = await ParticipantEntity.list(env);
-  const { items: allMatches } = await MatchEntity.list(env);
+  const { items: allEvents } = await EventEntity.list(env, null, 50);
+  const { items: allParticipants } = await ParticipantEntity.list(env, null, 500);
+  const { items: allMatches } = await MatchEntity.list(env, null, 1000);
   const eventsMap = new Map(allEvents.map(e => [e.id, e]));
   const participantIdToInfoMap = new Map(allParticipants.map(p => [p.id, { email: p.email, name: p.name }]));
   const participantStats: Record<string, { name: string; wins: number; losses: number; draws: number; }> = {};
@@ -232,6 +232,54 @@ async function awardXpToParticipant(env: Env, email: string, points: number = 20
     console.error(`[XP AWARD ERROR] Failed for ${email}:`, e);
   }
 }
+async function sendNewMatchNotifications(env: Env, match: Match, event: Event) {
+  try {
+    const { items: allParticipants } = await ParticipantEntity.list(env);
+    let involvedParticipants: Participant[] = [];
+    let matchTitle = '';
+    if (match.matchType === 'individual') {
+      const p1 = allParticipants.find(p => p.id === match.participant1Id);
+      const p2 = allParticipants.find(p => p.id === match.participant2Id);
+      if (p1) involvedParticipants.push(p1);
+      if (p2) involvedParticipants.push(p2);
+      matchTitle = `${p1?.name || 'Joueur 1'} vs ${p2?.name || 'Joueur 2'}`;
+    } else {
+      const { items: allTeams } = await TeamEntity.list(env);
+      const t1 = allTeams.find(t => t.id === match.team1Id);
+      const t2 = allTeams.find(t => t.id === match.team2Id);
+      involvedParticipants = allParticipants.filter(p => p.teamId === match.team1Id || p.teamId === match.team2Id);
+      matchTitle = `${t1?.name || 'Équipe 1'} vs ${t2?.name || 'Équipe 2'}`;
+    }
+    const uniqueEmails = [...new Set(involvedParticipants.map(p => p.email))];
+    const startTime = new Date(event.date);
+    const timeToUse = match.time || event.time || "12:00";
+    const [hours, minutes] = timeToUse.split(':').map(n => parseInt(n, 10));
+    startTime.setHours(hours, minutes, 0, 0);
+    
+    for (const email of uniqueEmails) {
+      const prefEntity = new NotificationPreferenceEntity(env, email);
+      const prefs = await prefEntity.exists() ? await prefEntity.getState() : NotificationPreferenceEntity.initialState;
+      if (prefs.remindersForNewMatches) {
+        const body = `Bonjour ${allParticipants.find(p => p.email === email)?.name || 'Joueur'},
+
+Nouveau match programmé dans Play Arena !
+
+📅 Match: ${matchTitle}
+📍 Lieu: ${event.location || 'Arène Digitale'}
+🕒 Date: ${event.date} à ${timeToUse}
+🎯 Événement: ${event.name}
+
+Préparez-vous à l'affrontement ! 💪
+
+L'équipe Play Arena`;
+        console.log(`[MOCK EMAIL] To: ${email} (test: t.giquel@playground-event.fr)\nSubject: Nouveau Match Play Arena - ${matchTitle}\nBody: ${body}`);
+      }
+    }
+  } catch (e) {
+    console.error(`[NOTIFICATION ERROR] Failed for match ${match.id}:`, e);
+  }
+}
+
 async function handleMatchWinnerGamification(env: Env, match: Match, winnerId: string) {
   const { items: allParticipants } = await ParticipantEntity.list(env);
   if (match.matchType === 'individual') {
@@ -294,7 +342,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const { email } = parsed.data;
     const profileEntity = new PlayerProfileEntity(c.env, email);
     if (!(await profileEntity.exists())) {
-      const { items: participants } = await ParticipantEntity.list(c.env);
+      const { items: participants } = await ParticipantEntity.list(c.env, null, 200);
       const matchingParticipant = participants.find(p => p.email === email);
       if (matchingParticipant) {
         const newProfile: PlayerProfile = { id: crypto.randomUUID(), email, name: matchingParticipant.name, level: 1, xp: 0, badges: [], sportsFavoris: [], niveauxParSport: {}, recordsPersonnels: [], disponibilitesHebdomadaires: {} };
@@ -309,18 +357,18 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
   app.get('/api/participant/dashboard', async (c) => {
     const email = c.req.query('email');
     if (!email) return bad(c, 'Email is required');
-    const { items: allParticipants } = await ParticipantEntity.list(c.env);
+    const { items: allParticipants } = await ParticipantEntity.list(c.env, null, 200);
     const participantEntries = allParticipants.filter(p => p.email === email);
     if (participantEntries.length === 0) return ok(c, { liveMatches: [], pastEvents: [], globalLeaderboard: [], teams: [] });
     const participantIds = participantEntries.map(p => p.id);
     const eventIds = [...new Set(participantEntries.map(p => p.eventId))];
     const [allEvents, allMatches, allScoreEvents, globalLeaderboard, allTeams, allProfiles] = await Promise.all([
       EventEntity.getMany(c.env, eventIds),
-      MatchEntity.list(c.env).then(res => res.items),
-      ScoreEventEntity.list(c.env).then(res => res.items),
+      MatchEntity.list(c.env, null, 500).then(res => res.items),
+      ScoreEventEntity.list(c.env, null, 1000).then(res => res.items),
       computeGlobalLeaderboard(c.env),
-      TeamEntity.list(c.env).then(res => res.items),
-      PlayerProfileEntity.list(c.env).then(res => res.items),
+      TeamEntity.list(c.env, null, 100).then(res => res.items),
+      PlayerProfileEntity.list(c.env, null, 200).then(res => res.items),
     ]);
     const eventsMap = new Map(allEvents.map(e => [e.id, e]));
     const teamsMap = new Map(allTeams.map(t => [t.id, t]));
@@ -537,7 +585,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
   // LIVE MATCHES
   app.get('/api/matches/live', async (c) => {
     const email = c.req.query('email');
-    const { items: allMatches } = await MatchEntity.list(c.env);
+    const { items: allMatches } = await MatchEntity.list(c.env, null, 50);
     allMatches.sort((a, b) => b.timestamp - a.timestamp);
     const recentMatches = allMatches.slice(0, 12);
     if (recentMatches.length === 0) return ok(c, []);
@@ -767,6 +815,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const created = await MatchEntity.create(c.env, newMatch);
     await (new Index<string>(c.env, `event-matches:${eventId}`)).add(created.id);
     await performCalendarSync(c.env, created, event);
+    await sendNewMatchNotifications(c.env, created, event);
     return ok(c, created);
   });
   app.post('/api/events/:eventId/tournament/initialize', async (c) => {
@@ -788,6 +837,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       const created = await createMatchInDB(c.env, matchPayload);
       await eventIndex.add(created.id);
       await performCalendarSync(c.env, created, event);
+      await sendNewMatchNotifications(c.env, created, event);
     }
     await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
     return ok(c, { success: true });
