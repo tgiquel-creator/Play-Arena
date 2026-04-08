@@ -1,7 +1,7 @@
 # Play Arena
 Play Arena is a sophisticated, real-time internal web application designed for organizing and managing competitive events. It provides a comprehensive suite of tools for event administrators, including event creation and management, participant registration, and live score entry. The application features a dual-interface design: a secure, feature-rich admin dashboard for organizers and a visually stunning, public-facing live leaderboard for participants and spectators.
 Built on Cloudflare's serverless platform, it ensures high performance, reliability, and real-time data synchronization using Durable Objects for state management. The user interface is crafted with a minimalist aesthetic, leveraging modern design principles, Tailwind CSS, and the shadcn/ui component library to deliver an intuitive, responsive, and visually breathtaking user experience.
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tgiquel-creator/Play-Arena)
 ## Key Features
 -   **Event Management**: Full CRUD functionality for creating, editing, and deleting events (name, date, description, rules).
 -   **Admin Dashboard**: A comprehensive dashboard for managing events, participants, and scores.
@@ -61,4 +61,4 @@ This project is designed for one-click deployment to the Cloudflare ecosystem.
     ```
     Wrangler will guide you through the deployment process and provide you with the public URL for your application.
 Alternatively, you can deploy directly from your GitHub repository.
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tgiquel-creator/Play-Arena)
