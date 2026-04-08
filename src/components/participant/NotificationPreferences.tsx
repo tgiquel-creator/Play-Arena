@@ -32,7 +32,10 @@ export function NotificationPreferences() {
   });
   useEffect(() => {
     const fetchPreferences = async () => {
-      if (!participant) return;
+      if (!participant?.email) {
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
       try {
         const data = await api<NotificationPreference>(`/api/preferences?email=${encodeURIComponent(participant.email)}`);
@@ -42,16 +45,17 @@ export function NotificationPreferences() {
           remindersBeforeMatchStart: data.remindersBeforeMatchStart,
         });
       } catch (error) {
-        // Fallback to defaults
+        // Use defaults if not found
       } finally {
         setIsLoading(false);
       }
     };
     fetchPreferences();
-  }, [participant, form]);
+  }, [participant?.email, form]);
   const onSubmit = async (values: PreferencesFormValues) => {
+    if (!participant?.email) return;
     try {
-      await api(`/api/preferences?email=${encodeURIComponent(participant?.email || '')}`, {
+      await api(`/api/preferences?email=${encodeURIComponent(participant.email)}`, {
         method: 'PATCH',
         body: JSON.stringify(values),
       });

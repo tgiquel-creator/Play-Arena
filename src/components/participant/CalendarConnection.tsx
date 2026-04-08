@@ -8,24 +8,23 @@ import { toast } from "sonner";
 import { UserCalendar } from "@shared/types";
 import { Skeleton } from "@/components/ui/skeleton";
 export function CalendarConnection() {
-  const { participant } = useParticipantAuthStore();
+  const participant = useParticipantAuthStore(s => s.participant);
   const [connection, setConnection] = useState<UserCalendar | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   useEffect(() => {
     const fetchConnection = async () => {
-      if (!participant) return;
+      if (!participant?.email) {
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
       try {
-        // This endpoint doesn't exist yet, but we're building the UI for it.
-        // We'll simulate the behavior.
-        // const data = await api<UserCalendar>(`/api/participant/calendar?email=${participant.email}`);
-        // setConnection(data);
-        // For now, let's assume no connection.
-        setConnection(null);
+        const data = await api<UserCalendar>(`/api/participant/calendar?email=${encodeURIComponent(participant.email)}`);
+        setConnection(data);
       } catch (error) {
         // Not found is expected if not connected
-        if (!(error instanceof Error && error.message.includes('not found'))) {
-          toast.error("Impossible de v��rifier la connexion au calendrier.");
+        if (!(error instanceof Error && error.message.toLowerCase().includes('not found'))) {
+          console.error("Calendar check error:", error);
         }
         setConnection(null);
       } finally {
@@ -33,22 +32,21 @@ export function CalendarConnection() {
       }
     };
     fetchConnection();
-  }, [participant]);
+  }, [participant?.email]);
   const handleConnect = async (provider: 'google' | 'outlook') => {
+    if (!participant?.email) return;
     toast.info(`Redirection vers ${provider} pour l'authentification...`, {
-      description: "Ceci est une simulation. Dans une vraie application, vous seriez redirigé.",
+      description: "Ceci est une simulation d'OAuth.",
     });
-    // Placeholder for OAuth flow
     try {
-      // In a real app, you'd get a code from the OAuth redirect
-      const fakeCode = `fake-code-for-${provider}`;
-      await api(`/api/participant/calendar/connect?email=${participant?.email}`, {
+      const fakeCode = `fake-code-for-${provider}-${Date.now()}`;
+      await api(`/api/participant/calendar/connect?email=${encodeURIComponent(participant.email)}`, {
         method: 'POST',
         body: JSON.stringify({ provider, code: fakeCode }),
       });
       toast.success(`Calendrier ${provider} connecté avec succès !`);
       setConnection({
-        id: participant!.email,
+        id: participant.email,
         provider,
         accessToken: '',
         refreshToken: '',
@@ -80,7 +78,7 @@ export function CalendarConnection() {
                 Connecté à {connection.provider.charAt(0).toUpperCase() + connection.provider.slice(1)}
               </span>
             </div>
-            <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-500" onClick={() => toast.info("Fonctionnalité de déconnexion à venir.")}>
+            <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-500" onClick={() => toast.info("Déconnexion à venir.")}>
               Déconnecter
             </Button>
           </div>
