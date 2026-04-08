@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { CalendarDays, Gamepad2, Calendar as CalendarIcon, Info, Mail } from "lucide-react";
 import { useParticipantAuthStore } from "@/stores/participantAuthStore";
@@ -21,7 +21,7 @@ export function MergedCalendarView() {
   const [events, setEvents] = useState<MergedEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [lastSync, setLastSync] = useState<Date | null>(null);
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     if (!participant) return;
     setIsLoading(true);
     try {
@@ -34,14 +34,14 @@ export function MergedCalendarView() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [participant]);
   useEffect(() => {
     fetchEvents();
     // Listen for custom sync events from other components
     const handleSync = () => fetchEvents();
     window.addEventListener('calendar-synced', handleSync);
     return () => window.removeEventListener('calendar-synced', handleSync);
-  }, [participant?.email]);
+  }, [fetchEvents]);
   const getProviderStyle = (provider: string) => {
     switch (provider) {
       case 'google': return 'bg-blue-500/10 text-blue-600 border-blue-200';
@@ -75,7 +75,7 @@ export function MergedCalendarView() {
           <div className="divide-y max-h-[500px] overflow-y-auto scrollbar-hide">
             <AnimatePresence mode="popLayout">
               {events.map((event, idx) => (
-                <motion.div 
+                <motion.div
                   key={event.id}
                   initial={{ opacity: 0, x: -10 }}
                   animate={{ opacity: 1, x: 0 }}

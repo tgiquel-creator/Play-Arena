@@ -218,6 +218,36 @@ async function computeGlobalLeaderboard(env: Env): Promise<GlobalLeaderboardEntr
   leaderboard.sort((a, b) => b.points !== a.points ? b.points - a.points : b.wins - a.wins);
   return leaderboard;
 }
+async function awardXpToParticipant(env: Env, email: string, points: number = 200) {
+  try {
+    const profileEntity = new PlayerProfileEntity(env, email);
+    if (await profileEntity.exists()) {
+      await profileEntity.mutate((state) => {
+        const newXp = (state.xp || 0) + points;
+        const newLevel = Math.floor(newXp / 500) + 1;
+        return { ...state, xp: newXp, level: newLevel };
+      });
+    }
+  } catch (e) {
+    console.error(`[XP AWARD ERROR] Failed for ${email}:`, e);
+  }
+}
+async function handleMatchWinnerGamification(env: Env, match: Match, winnerId: string) {
+  const { items: allParticipants } = await ParticipantEntity.list(env);
+  if (match.matchType === 'individual') {
+    const winner = allParticipants.find(p => p.id === winnerId);
+    if (winner) {
+      await awardXpToParticipant(env, winner.email, 200);
+    }
+  } else {
+    // Team match
+    const winningTeamParticipants = allParticipants.filter(p => p.teamId === winnerId);
+    for (const p of winningTeamParticipants) {
+      await awardXpToParticipant(env, p.email, 150); // Slightly less for team wins? or same
+    }
+  }
+}
+
 async function enrichMatchesWithPredictions<T extends Match>(env: Env, matches: T[], currentUserEmail?: string): Promise<T[]> {
   if (matches.length === 0) return [];
   const matchIds = matches.map(m => m.id);
@@ -768,9 +798,13 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (!(await matchEntity.exists())) return notFound(c, 'Match not found');
     const body = await c.req.json();
     const currentState = await matchEntity.getState();
+    const wasWinnerDeclared = !currentState.winnerId && body.winnerId;
     const updatedState: Match = { ...currentState, ...body };
     await matchEntity.save(updatedState);
     const event = await new EventEntity(c.env, currentState.eventId).getState();
+    if (wasWinnerDeclared) {
+      await handleMatchWinnerGamification(c.env, updatedState, body.winnerId);
+    }
     if (event.isTournament && currentState.round !== undefined && currentState.position !== undefined && updatedState.winnerId) {
       const nextRound = currentState.round + 1, nextPos = Math.floor(currentState.position / 2), isFirst = currentState.position % 2 === 0;
       const eventIndex = new Index<string>(c.env, `event-matches:${currentState.eventId}`);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar, CheckCircle, Link as LinkIcon, RefreshCcw } from "lucide-react";
@@ -12,7 +12,7 @@ export function CalendarConnection() {
   const [connection, setConnection] = useState<UserCalendar | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isConnecting, setIsConnecting] = useState(false);
-  const fetchConnection = async () => {
+  const fetchConnection = useCallback(async () => {
     if (!participant?.email) {
       setIsLoading(false);
       return;
@@ -26,10 +26,10 @@ export function CalendarConnection() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [participant?.email]);
   useEffect(() => {
     fetchConnection();
-  }, [participant?.email]);
+  }, [fetchConnection]);
   const handleConnect = async (provider: 'google' | 'outlook') => {
     if (!participant?.email) return;
     setIsConnecting(true);
@@ -89,10 +89,10 @@ export function CalendarConnection() {
                   </span>
                 </div>
               </div>
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="text-red-500 hover:text-red-600 hover:bg-red-500/10" 
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-red-500 hover:text-red-600 hover:bg-red-500/10"
                 onClick={() => toast.info("Option de déconnexion prochainement disponible.")}
               >
                 Déconnecter
@@ -105,17 +105,17 @@ export function CalendarConnection() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Button 
-              className="w-full h-12 rounded-xl bg-[#4285F4] hover:bg-[#4285F4]/90 text-white border-0" 
+            <Button
+              className="w-full h-12 rounded-xl bg-[#4285F4] hover:bg-[#4285F4]/90 text-white border-0"
               onClick={() => handleConnect('google')}
               disabled={isConnecting}
             >
               <LinkIcon className="mr-2 h-4 w-4" />
               Google Calendar
             </Button>
-            <Button 
-              className="w-full h-12 rounded-xl bg-[#0078D4] hover:bg-[#0078D4]/90 text-white border-0" 
-              variant="secondary" 
+            <Button
+              className="w-full h-12 rounded-xl bg-[#0078D4] hover:bg-[#0078D4]/90 text-white border-0"
+              variant="secondary"
               onClick={() => handleConnect('outlook')}
               disabled={isConnecting}
             >
