@@ -676,6 +676,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const eventTeams = await TeamEntity.getMany(c.env, ids);
     return ok(c, eventTeams);
   });
+
   app.post('/api/events/:eventId/teams', async (c) => {
     const eventId = c.req.param('eventId');
     const body = await c.req.json();
@@ -686,6 +687,15 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const eventIndex = new Index<string>(c.env, `event-teams:${eventId}`);
     await eventIndex.add(created.id);
     return ok(c, created);
+  });
+
+  app.get('/api/events/:eventId/score-events', async (c) => {
+    const eventId = c.req.param('eventId');
+    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
+    const matchIds = await eventIndex.list();
+    const { items: allScoreEvents } = await ScoreEventEntity.list(c.env);
+    const filtered = allScoreEvents.filter(se => matchIds.includes(se.matchId));
+    return ok(c, filtered);
   });
   app.get('/api/events/:eventId/matches', async (c) => {
     const eventId = c.req.param('eventId');
@@ -827,6 +837,32 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       await eventIndex.add(created.id);
     }
     await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
+    return ok(c, { success: true });
+  });
+
+  app.delete('/api/events/:eventId/tournament', async (c) => {
+    const eventId = c.req.param('eventId');
+    const eventEntity = new EventEntity(c.env, eventId);
+    if (!(await eventEntity.exists())) return notFound(c, 'Event not found');
+    const event = await eventEntity.getState();
+    if (event.tournamentStatus !== 'active') return bad(c, 'Tournament is not active');
+    
+    const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
+    const matchIds = await eventIndex.list();
+    const allMatches = await MatchEntity.getMany(c.env, matchIds);
+    const tournamentMatches = allMatches.filter(m => m.round !== undefined);
+    const tournamentMatchIds = tournamentMatches.map(m => m.id);
+    
+    const { items: allScoreEvents } = await ScoreEventEntity.list(c.env);
+    const scoreEventIds = allScoreEvents
+      .filter(se => tournamentMatchIds.includes(se.matchId))
+      .map(se => se.id);
+    
+    await ScoreEventEntity.deleteMany(c.env, scoreEventIds);
+    await MatchEntity.deleteMany(c.env, tournamentMatchIds);
+    await eventIndex.removeBatch(tournamentMatchIds);
+    
+    await eventEntity.patch({ isTournament: false, tournamentStatus: 'setup', tournamentSize: undefined });
     return ok(c, { success: true });
   });
   app.put('/api/events/:eventId/matches/:matchId', async (c) => {
