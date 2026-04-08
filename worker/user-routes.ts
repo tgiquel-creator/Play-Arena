@@ -42,9 +42,6 @@ const teamMatchSchema = z.object({
   time: z.string().regex(timeRegex, "Format d'heure invalide (HH:mm)"),
 });
 const matchSchema = z.discriminatedUnion("matchType", [individualMatchSchema, teamMatchSchema]);
-const matchUpdateSchema = z.object({
-  winnerId: z.string(),
-});
 const badgeSchema = z.object({
   name: z.string().min(1),
   description: z.string().min(1),
@@ -53,37 +50,12 @@ const badgeSchema = z.object({
 const bulkAddParticipantsSchema = z.object({
   emails: z.array(z.string().min(1)),
 });
-const profileUpdateSchema = z.object({
-  name: z.string().min(1),
-  avatarUrl: z.string().optional(),
-  bio: z.string().optional(),
-});
 const participantLoginSchema = z.object({
   email: z.string().min(1, "L'e-mail est requis.").trim(),
-});
-const participantProfileUpdateSchema = z.object({
-  avatarUrl: z.string().optional(),
-  bio: z.string().max(200, "Bio must be 200 characters or less.").optional(),
-  sportsFavoris: z.array(z.string()).optional(),
-  niveauxParSport: z.record(z.string(), z.string()).optional(),
-  recordsPersonnels: z.array(z.string()).optional(),
-  disponibilitesHebdomadaires: z.record(z.string(), z.string()).optional(),
-});
-const predictionSchema = z.object({
-  predictedWinnerId: z.string(),
-});
-const assignBadgeSchema = z.object({
-  badgeId: z.string(),
 });
 const calendarConnectSchema = z.object({
   provider: z.enum(['google', 'outlook']),
   code: z.string(),
-});
-const notificationPreferenceSchema = z.object({
-  emailEnabled: z.boolean().optional(),
-  pushEnabled: z.boolean().optional(),
-  remindersForNewMatches: z.boolean().optional(),
-  remindersBeforeMatchStart: z.number().min(0).optional(),
 });
 const tournamentInitSchema = z.object({
   matchType: z.enum(['individual', 'team']),
@@ -101,10 +73,6 @@ async function createMatchInDB(env: Env, match: Partial<Match>): Promise<Match> 
   const newMatch: Match = { id: crypto.randomUUID(), timestamp: Date.now(), ...match } as Match;
   return await MatchEntity.create(env, newMatch);
 }
-/**
- * Perform Calendar Sync: Refactored and enhanced for Phase 72
- * Handles precise time parsing, deduplication, and detailed logging.
- */
 async function performCalendarSync(env: Env, match: Match, event: Event, targetEmail?: string) {
   const { items: allParticipants } = await ParticipantEntity.list(env);
   let involvedParticipants: Participant[] = [];
@@ -122,15 +90,12 @@ async function performCalendarSync(env: Env, match: Match, event: Event, targetE
     involvedParticipants = allParticipants.filter(p => p.teamId === match.team1Id || p.teamId === match.team2Id);
     matchTitle = `${t1?.name || 'Équipe 1'} vs ${t2?.name || 'Équipe 2'}`;
   }
-  // Filter by target email if provided (Backfill optimization)
   if (targetEmail) {
     involvedParticipants = involvedParticipants.filter(p => p.email === targetEmail);
   }
-  // Email deduplication to prevent multiple invites if user is somehow duplicated
   const uniqueParticipantsMap = new Map<string, Participant>();
   involvedParticipants.forEach(p => uniqueParticipantsMap.set(p.email, p));
   const distinctParticipants = Array.from(uniqueParticipantsMap.values());
-  // Precise time parsing (HH:mm)
   const syncDate = new Date(event.date);
   const timeToUse = match.time || event.time || "12:00";
   const [hours, minutes] = timeToUse.split(':').map(n => parseInt(n, 10));
@@ -146,7 +111,7 @@ async function performCalendarSync(env: Env, match: Match, event: Event, targetE
         location: event.location || "Arène Digitale",
         description: `Match programmé pour l'événement ${event.name}.\n\nCompétition: ${matchTitle}\nHeure de l'arène: ${timeToUse}`,
         start: { dateTime: syncDate.toISOString() },
-        end: { dateTime: new Date(syncDate.getTime() + 60 * 60 * 1000).toISOString() }, // 1h duration
+        end: { dateTime: new Date(syncDate.getTime() + 60 * 60 * 1000).toISOString() }, 
       };
       try {
         await createProviderEvent(calendar.provider, accessToken, calendarEvent, participant.email);
@@ -160,7 +125,6 @@ async function exchangeCodeForTokens(provider: string, code: string) {
   return { accessToken: `fake_access_token_${provider}_${code}`, refreshToken: `fake_refresh_token_${provider}` };
 }
 async function createProviderEvent(provider: string, accessToken: string, event: any, email: string) {
-  // Enhanced placeholder logging as requested by client
   console.log(`[CALENDAR] SUCCESS: Calendar event created in ${provider} for participant ${email}. Title: "${event.summary}"`);
   return { id: `provider_event_${crypto.randomUUID()}` };
 }
@@ -360,12 +324,22 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const liveMatches = await enrichMatchesWithPredictions(c.env, liveMatchesUnenriched, email);
     return ok(c, { liveMatches: liveMatches.sort((a, b) => b.timestamp - a.timestamp), pastEvents: Array.from(pastEventsMap.values()).sort((a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime()), globalLeaderboard, teams: teamSummaries });
   });
+  // PARTICIPANT - PROFILE UPDATES
   app.put('/api/participant/profile', async (c) => {
     const email = c.req.query('email');
     if (!email) return bad(c, 'Email required');
     const body = await c.req.json();
     const profileEntity = new PlayerProfileEntity(c.env, email);
     if (!(await profileEntity.exists())) return notFound(c, 'Profile not found');
+    await profileEntity.patch(body);
+    return ok(c, await profileEntity.getState());
+  });
+  // ADMIN - PROFILE UPDATES
+  app.put('/api/profiles/:email', async (c) => {
+    const email = c.req.param('email');
+    const profileEntity = new PlayerProfileEntity(c.env, email);
+    if (!(await profileEntity.exists())) return notFound(c, 'Profile not found');
+    const body = await c.req.json();
     await profileEntity.patch(body);
     return ok(c, await profileEntity.getState());
   });
@@ -401,21 +375,19 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const encKey = c.env.ENCRYPTION_KEY || 'pp-fallback-dev-key-7x8y9z';
     const newCalendar: UserCalendar = { id: email, provider, accessToken: encrypt(accessToken, encKey), refreshToken: encrypt(refreshToken, encKey), lastSynced: Date.now() };
     await UserCalendarEntity.create(c.env, newCalendar);
-    // Optimized Backfill Process: Sync only future matches for THIS participant
     const { items: allParticipants } = await ParticipantEntity.list(c.env);
     const participantEntriesForUser = allParticipants.filter(p => p.email === email);
     const pIds = participantEntriesForUser.map(p => p.id);
     const tIds = participantEntriesForUser.map(p => p.teamId).filter(Boolean);
     const { items: allMatches } = await MatchEntity.list(c.env);
     const futureMatches = allMatches.filter(m => !m.winnerId && (
-      pIds.includes(m.participant1Id!) || 
-      pIds.includes(m.participant2Id!) || 
-      (m.team1Id && tIds.includes(m.team1Id)) || 
+      pIds.includes(m.participant1Id!) ||
+      pIds.includes(m.participant2Id!) ||
+      (m.team1Id && tIds.includes(m.team1Id)) ||
       (m.team2Id && tIds.includes(m.team2Id))
     ));
     const { items: allEvents } = await EventEntity.list(c.env);
     const eventsMap = new Map(allEvents.map(e => [e.id, e]));
-    // Perform sync loop with targetEmail optimization
     for (const match of futureMatches) {
       const event = eventsMap.get(match.eventId);
       if (event) {
@@ -542,6 +514,14 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const existed = await EventEntity.delete(c.env, id);
     return existed ? ok(c, { success: true }) : notFound(c);
   });
+  // ADMIN - MATCHES (NEW DELETE ROUTE)
+  app.delete('/api/events/:eventId/matches/:matchId', async (c) => {
+    const { eventId, matchId } = c.req.param();
+    const matchIndex = new Index<string>(c.env, `event-matches:${eventId}`);
+    await matchIndex.remove(matchId);
+    const existed = await MatchEntity.delete(c.env, matchId);
+    return existed ? ok(c, { success: true }) : notFound(c, 'Match not found');
+  });
   // ADMIN - PARTICIPANTS
   app.get('/api/events/:eventId/participants', async (c) => ok(c, await ParticipantEntity.getMany(c.env, await (new Index<string>(c.env, `event-participants:${c.req.param('eventId')}`)).list())));
   app.post('/api/events/:eventId/participants', async (c) => {
@@ -629,7 +609,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const eventId = c.req.param('eventId');
     const eventEntity = new EventEntity(c.env, eventId);
     if (!(await eventEntity.exists())) return notFound(c);
-    const event = await eventEntity.getState();
     const matchIndex = new Index<string>(c.env, `event-matches:${eventId}`);
     const matchIds = await matchIndex.list();
     await MatchEntity.deleteMany(c.env, matchIds);
@@ -639,7 +618,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await eventEntity.patch({ isTournament: false, tournamentStatus: 'setup', tournamentSize: undefined });
     return ok(c, { success: true });
   });
-  // BADGES & PROFILES
+  // BADGES
   app.get('/api/admin/badges', async (c) => ok(c, (await BadgeEntity.list(c.env)).items));
   app.post('/api/admin/badges', async (c) => ok(c, await BadgeEntity.create(c.env, { id: crypto.randomUUID(), ...badgeSchema.parse(await c.req.json()) })));
   app.put('/api/admin/badges/:id', async (c) => {
@@ -652,9 +631,10 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     await BadgeEntity.delete(c.env, c.req.param('id'));
     return ok(c, { success: true });
   });
+  // BADGE ASSIGNMENT
   app.post('/api/profiles/:email/badges', async (c) => {
     const email = c.req.param('email');
-    const { badgeId } = assignBadgeSchema.parse(await c.req.json());
+    const { badgeId } = z.object({ badgeId: z.string() }).parse(await c.req.json());
     const profile = new PlayerProfileEntity(c.env, email);
     if (!(await profile.exists())) return notFound(c, 'Profile not found');
     const state = await profile.getState();
@@ -689,7 +669,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const newMatch: Match = { id: crypto.randomUUID(), eventId, ...parsed, timestamp: Date.now() };
     const created = await MatchEntity.create(c.env, newMatch);
     await (new Index<string>(c.env, `event-matches:${eventId}`)).add(created.id);
-    // Automatic calendar sync triggered for all involved participants
     await performCalendarSync(c.env, created, event);
     return ok(c, created);
   });
@@ -711,7 +690,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       else { matchPayload.team1Id = shuffled[i * 2]?.id; matchPayload.team2Id = shuffled[i * 2 + 1]?.id; }
       const created = await createMatchInDB(c.env, matchPayload);
       await eventIndex.add(created.id);
-      // Perform calendar sync for newly generated tournament match
       await performCalendarSync(c.env, created, event);
     }
     await eventEntity.patch({ isTournament: true, tournamentStatus: 'active', tournamentSize: size });
@@ -737,7 +715,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         else { if (isFirst) nextPayload.team1Id = updatedState.winnerId; else nextPayload.team2Id = updatedState.winnerId; }
         const created = await createMatchInDB(c.env, nextPayload);
         await eventIndex.add(created.id);
-        // Sync the newly created next match
         await performCalendarSync(c.env, created, event);
       } else {
         const patch: Partial<Match> = {};
@@ -745,7 +722,6 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
         else { if (isFirst) patch.team1Id = updatedState.winnerId; else patch.team2Id = updatedState.winnerId; }
         await new MatchEntity(c.env, nextMatch.id).patch(patch);
         const refreshed = await new MatchEntity(c.env, nextMatch.id).getState();
-        // Update sync for existing match that was patched
         await performCalendarSync(c.env, refreshed, event);
       }
     }

@@ -81,15 +81,22 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
     }
   };
   const handleUpdateMatchTime = async (match: Match) => {
+    if (!match.id) return;
     const newTime = prompt("Entrez la nouvelle heure (HH:mm) :", match.time);
     if (!newTime || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(newTime)) return;
     try {
-      await api(`/api/events/${eventId}/matches/${match.id}`, { method: 'PUT', body: JSON.stringify({ time: newTime }) });
+      await api(`/api/events/${eventId}/matches/${match.id}`, { 
+        method: 'PUT', 
+        body: JSON.stringify({ time: newTime }) 
+      });
       toast.success("Heure mise à jour.");
       onMatchUpdate();
-    } catch (error) { toast.error("Erreur mise à jour."); }
+    } catch (error) { 
+      toast.error("Erreur mise à jour."); 
+    }
   };
   const handleDeleteMatch = async (matchId: string) => {
+    if (!matchId) return;
     try {
       await api(`/api/events/${eventId}/matches/${matchId}`, { method: 'DELETE' });
       toast.success("Match supprimé.");
@@ -272,7 +279,7 @@ export function MatchManagement({ participants, teams, matches, scoreEvents, eve
                   ))}
                   {matches.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={5} className="h-24 text-center">Aucun match créé pour cet événement.</TableCell>
+                      <TableCell colSpan={6} className="h-24 text-center">Aucun match créé pour cet événement.</TableCell>
                     </TableRow>
                   )}
                 </TableBody>
