@@ -28,7 +28,7 @@ export class ScoreEventEntity extends IndexedEntity<ScoreEvent> {
 export class MatchEntity extends IndexedEntity<Match> {
   static readonly entityName = "match";
   static readonly indexName = "matches";
-  static readonly initialState: Match = { id: "", eventId: "", matchType: 'individual', timestamp: 0 };
+  static readonly initialState: Match = { id: "", eventId: "", matchType: 'individual', time: "00:00", timestamp: 0 };
 }
 // BADGE ENTITY
 export class BadgeEntity extends IndexedEntity<Badge> {

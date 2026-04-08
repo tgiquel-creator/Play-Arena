@@ -324,7 +324,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
             }
           }
         });
-        liveMatchesUnenriched.push({ ...match, eventName: event.name, eventDate: event.date, time: event.time, location: event.location, participant1Name: p1?.name, participant2Name: p2?.name, team1Name: t1?.name, team2Name: t2?.name, participant1Score: p1Score, participant2Score: p2Score, participant1AvatarUrl: p1Profile?.avatarUrl, participant2AvatarUrl: p2Profile?.avatarUrl });
+        liveMatchesUnenriched.push({ ...match, eventName: event.name, eventDate: event.date, time: match.time, location: event.location, participant1Name: p1?.name, participant2Name: p2?.name, team1Name: t1?.name, team2Name: t2?.name, participant1Score: p1Score, participant2Score: p2Score, participant1AvatarUrl: p1Profile?.avatarUrl, participant2AvatarUrl: p2Profile?.avatarUrl });
       } else if (eventDate < now && !pastEventsMap.has(event.id)) {
         const eventParticipants = allParticipants.filter(p => p.eventId === event.id);
         const scores = new Map<string, number>();
@@ -481,10 +481,10 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       if (match.matchType === 'individual') {
         const p1 = participantsInvolvedMap.get(match.participant1Id!), p2 = participantsInvolvedMap.get(match.participant2Id!);
         const p1Profile = p1 ? profilesMap.get(p1.email) : undefined, p2Profile = p2 ? profilesMap.get(p2.email) : undefined;
-        return { ...match, eventName: event?.name || 'Inconnu', eventDate: event?.date || '', time: event?.time, location: event?.location, participant1Name: p1?.name || 'Joueur 1', participant2Name: p2?.name || 'Joueur 2', participant1Score: scores.p1, participant2Score: scores.p2, participant1AvatarUrl: p1Profile?.avatarUrl, participant2AvatarUrl: p2Profile?.avatarUrl };
+        return { ...match, eventName: event?.name || 'Inconnu', eventDate: event?.date || '', time: match.time, location: event?.location, participant1Name: p1?.name || 'Joueur 1', participant2Name: p2?.name || 'Joueur 2', participant1Score: scores.p1, participant2Score: scores.p2, participant1AvatarUrl: p1Profile?.avatarUrl, participant2AvatarUrl: p2Profile?.avatarUrl };
       } else {
         const t1 = teamsMap.get(match.team1Id!), t2 = teamsMap.get(match.team2Id!);
-        return { ...match, eventName: event?.name || 'Inconnu', eventDate: event?.date || '', time: event?.time, location: event?.location, team1Name: t1?.name || 'Équipe 1', team2Name: t2?.name || 'Équipe 2', participant1Score: scores.p1, participant2Score: scores.p2 };
+        return { ...match, eventName: event?.name || 'Inconnu', eventDate: event?.date || '', time: match.time, location: event?.location, team1Name: t1?.name || 'Équipe 1', team2Name: t2?.name || 'Équipe 2', participant1Score: scores.p1, participant2Score: scores.p2 };
       }
     });
     const liveMatches = await enrichMatchesWithPredictions(c.env, liveMatchesUnenriched, email);
