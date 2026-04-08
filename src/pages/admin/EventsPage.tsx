@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, MoreHorizontal, Calendar as CalendarIcon, Edit, Trash2, Eye } from "lucide-react";
+import { Plus, MoreHorizontal, Calendar as CalendarIcon, Edit, Trash2, Eye, MapPin } from "lucide-react";
 import { motion, Variants } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -156,10 +156,18 @@ export default function EventsPage() {
                           </AlertDialogContent>
                         </AlertDialog>
                       </CardTitle>
-                      <CardDescription className="flex items-center text-white/80 pt-1">
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {format(new Date(event.date), "PPP", { locale: fr })}
-                        {event.time && ` à ${event.time}`}
+                      <CardDescription className="flex flex-col text-white/80 pt-1">
+                        <div className="flex items-center">
+                          <CalendarIcon className="mr-2 h-4 w-4" />
+                          {format(new Date(event.date), "PPP", { locale: fr })}
+                          {event.time && ` à ${event.time}`}
+                        </div>
+                        {event.location && (
+                          <div className="flex items-center mt-1">
+                            <MapPin className="mr-2 h-4 w-4" />
+                            {event.location}
+                          </div>
+                        )}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0 flex-grow" />

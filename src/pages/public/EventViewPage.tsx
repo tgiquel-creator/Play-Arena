@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { Trophy, Users, Swords, Crown, TrendingUp, TrendingDown, ArrowLeft, Gamepad2 } from 'lucide-react';
+import { Trophy, Users, Swords, Crown, ArrowLeft, Gamepad2, MapPin } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { TournamentBracket } from '@/components/public/TournamentBracket';
@@ -74,16 +74,24 @@ export default function EventViewPage() {
           <div className="relative w-full h-64 md:h-80 rounded-3xl overflow-hidden flex items-end p-8 text-white shadow-2xl">
             <div
               className="absolute inset-0 bg-cover bg-center transition-transform duration-700 hover:scale-105"
-              style={{ backgroundImage: `url(${event.imageUrl || `https://source.unsplash.com/1200x400/?competition,gaming,${event.id}`})` }} 
+              style={{ backgroundImage: `url(${event.imageUrl || `https://source.unsplash.com/1200x400/?competition,gaming,${event.id}`})` }}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
             <div className="relative z-10 space-y-2">
               <Badge className="bg-brand-purple hover:bg-brand-purple/90 mb-2">Compétition Active</Badge>
               <h1 className="text-4xl md:text-6xl font-black font-display tracking-tight leading-none">{event.name}</h1>
-              <p className="text-white/80 text-lg md:text-xl font-medium">
-                {format(new Date(event.date), "EEEE d MMMM yyyy", { locale: fr })}
-                {event.time && ` à ${event.time}`}
-              </p>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6 text-white/80 text-lg font-medium">
+                <p>
+                  {format(new Date(event.date), "EEEE d MMMM yyyy", { locale: fr })}
+                  {event.time && ` à ${event.time}`}
+                </p>
+                {event.location && (
+                  <p className="flex items-center gap-2">
+                    <MapPin className="h-5 w-5" />
+                    {event.location}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
           {event.isTournament && event.tournamentSize && (
@@ -155,6 +163,7 @@ export default function EventViewPage() {
                         <TableCell className="min-w-[180px]">
                           <MatchPrediction
                             matchId={match.id}
+                            matchType={match.matchType}
                             participant1Id={match.participant1Id!}
                             participant2Id={match.participant2Id!}
                             team1Id={match.team1Id}
@@ -166,7 +175,6 @@ export default function EventViewPage() {
                             currentUserVote={match.currentUserVote}
                             isFinished={!!match.winnerId}
                             onVoteSuccess={refetch}
-                            matchType={match.matchType}
                           />
                         </TableCell>
                         <TableCell className="text-right pr-6">

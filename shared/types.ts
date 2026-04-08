@@ -8,6 +8,7 @@ export interface Event {
   name: string;
   date: string; // ISO 8601 string
   time?: string; // HH:mm format
+  location?: string;
   description?: string;
   rules?: string;
   imageUrl?: string;
@@ -91,6 +92,7 @@ export interface LiveMatch extends Match {
   eventName: string;
   eventDate: string;
   time?: string;
+  location?: string;
   participant1Name?: string;
   participant2Name?: string;
   team1Name?: string;
