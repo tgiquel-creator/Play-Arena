@@ -218,8 +218,15 @@ async function getParticipantsInvolvedInMatches(env: Env, matches: Match[]): Pro
 export function userRoutes(app: Hono<{ Bindings: Env }>) {
   // MOCK AUTH
   app.post('/api/auth/login', async (c) => {
-    const { username, password } = await c.req.json();
-    if (username?.trim() === 'theo' && password?.trim() === 'Playground2025') {
+    const body = await c.req.json();
+    const adminLoginSchema = z.object({
+      username: z.string().min(1, "Nom d'utilisateur requis.").trim(),
+      password: z.string().min(1, "Mot de passe requis.").trim()
+    });
+    const parsed = adminLoginSchema.safeParse(body);
+    if (!parsed.success) return bad(c, parsed.error.message || 'Données de connexion invalides');
+    const { username, password } = parsed.data;
+    if (username === 'theo' && password === 'Playground2025') {
       return ok(c, { success: true });
     }
     return c.json({ success: false, error: 'Invalid credentials' }, 401);
