@@ -28,15 +28,18 @@ const scoreEventSchema = z.object({
   participantId: z.string(),
   points: z.number(),
 });
+const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const individualMatchSchema = z.object({
   matchType: z.literal('individual'),
   participant1Id: z.string(),
   participant2Id: z.string(),
+  time: z.string().regex(timeRegex, "Format d'heure invalide (HH:mm)"),
 });
 const teamMatchSchema = z.object({
   matchType: z.literal('team'),
   team1Id: z.string(),
   team2Id: z.string(),
+  time: z.string().regex(timeRegex, "Format d'heure invalide (HH:mm)"),
 });
 const matchSchema = z.discriminatedUnion("matchType", [individualMatchSchema, teamMatchSchema]);
 const matchUpdateSchema = z.object({
@@ -116,8 +119,10 @@ async function syncMatchToCalendars(env: Env, match: Match, event: Event) {
     matchTitle = `${t1?.name || 'Équipe 1'} vs ${t2?.name || 'Équipe 2'}`;
   }
   const eventDate = new Date(event.date);
-  if (event.time) {
-    const [hours, minutes] = event.time.split(':');
+  // Priority: match specific time, then event time, then start of day
+  const timeToUse = match.time || event.time;
+  if (timeToUse) {
+    const [hours, minutes] = timeToUse.split(':');
     eventDate.setHours(parseInt(hours, 10));
     eventDate.setMinutes(parseInt(minutes, 10));
   }
@@ -681,7 +686,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     const shuffled = shuffleArray(items);
     const eventIndex = new Index<string>(c.env, `event-matches:${eventId}`);
     for (let i = 0; i < size / 2; i++) {
-      const matchPayload: Partial<Match> = { eventId, matchType, round: 0, position: i, timestamp: Date.now() };
+      const matchPayload: Partial<Match> = { eventId, matchType, round: 0, position: i, timestamp: Date.now(), time: event.time || "12:00" };
       if (matchType === 'individual') { matchPayload.participant1Id = shuffled[i * 2]?.id; matchPayload.participant2Id = shuffled[i * 2 + 1]?.id; }
       else { matchPayload.team1Id = shuffled[i * 2]?.id; matchPayload.team2Id = shuffled[i * 2 + 1]?.id; }
       const created = await createMatchInDB(c.env, matchPayload);
@@ -697,8 +702,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
     if (!(await matchEntity.exists())) return notFound(c, 'Match not found');
     const body = await c.req.json();
     const currentState = await matchEntity.getState();
-    if (currentState.winnerId) return bad(c, 'Winner already set');
-    const updatedState: Match = { ...currentState, winnerId: body.winnerId };
+    const updatedState: Match = { ...currentState, ...body };
     await matchEntity.save(updatedState);
     const event = await new EventEntity(c.env, currentState.eventId).getState();
     if (event.isTournament && currentState.round !== undefined && currentState.position !== undefined) {
@@ -707,7 +711,7 @@ export function userRoutes(app: Hono<{ Bindings: Env }>) {
       const allMatches = await MatchEntity.getMany(c.env, await eventIndex.list());
       let nextMatch = allMatches.find(m => m.round === nextRound && m.position === nextPos);
       if (!nextMatch) {
-        const nextPayload: Partial<Match> = { eventId: currentState.eventId, matchType: currentState.matchType, round: nextRound, position: nextPos, timestamp: Date.now() + 86400000 };
+        const nextPayload: Partial<Match> = { eventId: currentState.eventId, matchType: currentState.matchType, round: nextRound, position: nextPos, timestamp: Date.now() + 86400000, time: currentState.time };
         if (currentState.matchType === 'individual') { if (isFirst) nextPayload.participant1Id = body.winnerId; else nextPayload.participant2Id = body.winnerId; }
         else { if (isFirst) nextPayload.team1Id = body.winnerId; else nextPayload.team2Id = body.winnerId; }
         const created = await createMatchInDB(c.env, nextPayload);

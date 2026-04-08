@@ -148,6 +148,7 @@ export default function EventViewPage() {
                   <TableHeader className="bg-muted/30">
                     <TableRow>
                       <TableHead className="pl-6">Rencontre</TableHead>
+                      <TableHead>Heure</TableHead>
                       <TableHead>Pronostics</TableHead>
                       <TableHead className="text-right pr-6">Résultat</TableHead>
                     </TableRow>
@@ -159,6 +160,9 @@ export default function EventViewPage() {
                           {match.matchType === 'individual'
                             ? `${participantsMap.get(match.participant1Id!)?.name || 'TBD'} vs ${participantsMap.get(match.participant2Id!)?.name || 'TBD'}`
                             : `${teamsMap.get(match.team1Id!) || 'TBD'} vs ${teamsMap.get(match.team2Id!) || 'TBD'}`}
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          {match.time}
                         </TableCell>
                         <TableCell className="min-w-[180px]">
                           <MatchPrediction

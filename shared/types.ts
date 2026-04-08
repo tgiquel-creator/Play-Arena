@@ -46,6 +46,7 @@ export interface Match {
   id:string;
   eventId: string;
   matchType: 'individual' | 'team';
+  time: string; // HH:mm format (Mandatory)
   participant1Id?: string;
   participant2Id?: string;
   team1Id?: string;
@@ -91,7 +92,6 @@ export interface PlayerProfile {
 export interface LiveMatch extends Match {
   eventName: string;
   eventDate: string;
-  time?: string;
   location?: string;
   participant1Name?: string;
   participant2Name?: string;
